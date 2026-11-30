@@ -4,6 +4,16 @@ if locale == "zhCN" or locale == "zhTW" then return end
 -- Subset of LXGW WenKai Regular v1.530, distributed under SIL OFL 1.1.
 local fontPath = "Interface\\AddOns\\MyForeverTools\\Media\\HandbookCJK.ttf"
 local normalizedFontPath = fontPath:lower()
+local fontProbe, fontReady
+
+local function PrepareFont()
+    if fontReady then return true end
+    fontProbe = fontProbe or CreateFont("MyForeverToolsHandbookFontProbe")
+    local ok, result = pcall(fontProbe.SetFont, fontProbe, fontPath, 14, "")
+    local file = ok and result ~= false and fontProbe:GetFont()
+    fontReady = type(file) == "string" and file:lower() == normalizedFontPath
+    return fontReady
+end
 
 local function FixFont(region)
     if region.IsForbidden and region:IsForbidden() then return end
@@ -20,7 +30,7 @@ local function FixFont(region)
     local file, size, flags = region:GetFont()
     if file and file:lower() == normalizedFontPath then return end
     -- Replace the explicit font assigned by the handbook, preserving its size and outline.
-    region:SetFont(fontPath, size and size > 0 and size or 14, flags or "")
+    pcall(region.SetFont, region, fontPath, size and size > 0 and size or 14, flags or "")
 end
 
 local function FixVisibleFonts(frame)
@@ -36,12 +46,15 @@ end
 local function AttachToWindow(frame)
     local ticker
     local function Refresh()
-        if not InCombatLockdown() then
+        if frame:IsVisible() and not InCombatLockdown() then
+            PrepareFont()
             FixVisibleFonts(frame)
         end
     end
     local function OnShow()
         Refresh()
+        -- The handbook can populate the page after the root's OnShow handlers.
+        C_Timer.After(0, Refresh)
         -- Page switches, scrolling and pooled rows can introduce labels after OnShow.
         if not ticker then ticker = C_Timer.NewTicker(0.5, Refresh) end
     end
@@ -53,17 +66,32 @@ local function AttachToWindow(frame)
     frame:HookScript("OnShow", OnShow)
     frame:HookScript("OnHide", OnHide)
     if frame:IsVisible() then OnShow() end
+    return Refresh
 end
 
-local window = DungeonsForever_MainFrame
-if window then
-    AttachToWindow(window)
-else
-    local listener = CreateFrame("Frame")
-    listener:RegisterEvent("ADDON_LOADED")
-    listener:SetScript("OnEvent", function(self, _, addonName)
-        if addonName ~= "DungeonsForever" then return end
-        self:UnregisterEvent("ADDON_LOADED")
-        if DungeonsForever_MainFrame then AttachToWindow(DungeonsForever_MainFrame) end
-    end)
+local window, refreshWindow
+local function Initialize()
+    local current = DungeonsForever_MainFrame
+    if not current then return end
+    PrepareFont()
+    if current ~= window then
+        window, refreshWindow = current, AttachToWindow(current)
+    else
+        refreshWindow()
+    end
 end
+
+local listener = CreateFrame("Frame")
+listener:RegisterEvent("ADDON_LOADED")
+listener:RegisterEvent("PLAYER_LOGIN")
+listener:RegisterEvent("PLAYER_ENTERING_WORLD")
+listener:SetScript("OnEvent", function(self, event, addonName)
+    if event == "ADDON_LOADED" then
+        if addonName ~= "DungeonsForever" then return end
+    else
+        self:UnregisterEvent(event)
+    end
+    Initialize()
+    C_Timer.After(0, Initialize)
+end)
+Initialize()
