@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: MyForeverTools
 ## Notes: Personal tools for WoW Forever
-## Version: 0.7.0
-## OptionalDeps: DungeonsForever, Questie
+## Version: 0.8.0
+## OptionalDeps: DungeonsForever, Questie, Auctionator
 ## SavedVariables: MyForeverToolsDB
 ## SavedVariablesPerCharacter: MyForeverToolsSwimDB
 
@@ -11,8 +11,10 @@ Integrations\DungeonsForeverFonts.lua
 Integrations\QuestieLocations.lua
 Integrations\QuestieTrackerDetails.lua
 Integrations\QuestieWorldMapPins.lua
+Integrations\AuctionatorPrices.lua
 
 Modules\SwimGear.lua
 Modules\SwimGearOptions.lua
 SettingsPages.lua
+Modules\AuctionPriceOptions.lua
 MinimapButton.lua
