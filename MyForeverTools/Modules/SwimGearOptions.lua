@@ -1,10 +1,10 @@
 local _, addon = ...
 local swim = addon.SwimGear
-if not (swim and Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
+if not (swim and addon.RegisterSettingsPage) then return end
 
 local translations = {
     enUS = {
-        title = "Swimming gear", enabled = "Auto-swap while swimming",
+        category = "Equipment", title = "Swimming gear", enabled = "Auto-swap while swimming",
         instructions = "Choose a slot, then choose an item from your bags. Each slot can have one rule.",
         choose = "Choose a bag item", empty = "No matching ready-to-equip items in your bags",
         remove = "Remove rule", rules = "Saved rules", none = "No rules yet",
@@ -12,7 +12,7 @@ local translations = {
             "Upper ring", "Lower ring", "Upper trinket", "Lower trinket", "Back" },
     },
     deDE = {
-        title = "Schwimmausrüstung", enabled = "Ausrüstung beim Schwimmen automatisch wechseln",
+        category = "Ausrüstung", title = "Schwimmausrüstung", enabled = "Ausrüstung beim Schwimmen automatisch wechseln",
         instructions = "Wähle einen Ausrüstungsplatz und einen Gegenstand aus deinen Taschen. Pro Platz gilt eine Regel.",
         choose = "Gegenstand aus den Taschen wählen", empty = "Keine passenden, anlegbaren Gegenstände in den Taschen",
         remove = "Regel entfernen", rules = "Gespeicherte Regeln", none = "Noch keine Regeln",
@@ -20,7 +20,7 @@ local translations = {
             "Oberer Ring", "Unterer Ring", "Oberes Schmuckstück", "Unteres Schmuckstück", "Rücken" },
     },
     zhCN = {
-        title = "游泳换装", enabled = "游泳时自动换装",
+        category = "装备", title = "游泳换装", enabled = "游泳时自动换装",
         instructions = "先选装备槽位，再选背包中的装备。每个槽位可以设置一条规则。",
         choose = "选择背包装备", empty = "背包里没有符合条件且可装备的物品",
         remove = "删除规则", rules = "已保存的规则", none = "还没有规则",
@@ -126,4 +126,4 @@ remove:SetScript("OnClick", function()
 end)
 
 panel:SetScript("OnShow", RefreshPanel)
-Settings.RegisterAddOnCategory(Settings.RegisterCanvasLayoutCategory(panel, "MyForeverTools"))
+addon.RegisterSettingsPage(L.category, panel)

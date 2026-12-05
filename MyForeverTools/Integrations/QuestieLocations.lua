@@ -1,3 +1,4 @@
+local _, addon = ...
 local api = Questie and Questie.API
 if not (api and api.RegisterOnReady and QuestieLoader and QuestieLoader.ImportModule) then return end
 
@@ -154,4 +155,6 @@ local function Install()
     end)
 end
 
-api.RegisterOnReady(Install)
+addon.OnSettingsLoaded(function()
+    if addon.FeatureEnabled("questLocations") then api.RegisterOnReady(Install) end
+end)

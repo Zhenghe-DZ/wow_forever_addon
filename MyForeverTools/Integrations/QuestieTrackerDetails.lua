@@ -1,3 +1,4 @@
+local _, addon = ...
 local api = Questie and Questie.API
 if not (api and api.RegisterOnReady and QuestieLoader and QuestieLoader.ImportModule) then return end
 
@@ -6,7 +7,7 @@ local function CanOpenDetails()
         and not (InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled())
 end
 
-api.RegisterOnReady(function()
+local function Install()
     if not Questie.IsForever then return end
     local tracker = QuestieLoader:ImportModule("TrackerUtils")
     if not (tracker and tracker.ShowQuestLog and C_QuestLog and C_QuestLog.GetLogIndexForQuestID) then return end
@@ -27,4 +28,8 @@ api.RegisterOnReady(function()
         if details:IsVisible() and details.questID == questID then return end
         return QuestMapFrame_OpenToQuestDetails(questID)
     end
+end
+
+addon.OnSettingsLoaded(function()
+    if addon.FeatureEnabled("questTrackerDetails") then api.RegisterOnReady(Install) end
 end)

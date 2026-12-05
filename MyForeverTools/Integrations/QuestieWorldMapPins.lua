@@ -1,3 +1,4 @@
+local _, addon = ...
 if not (Questie and Questie.IsForever and QuestieLoader and QuestieLoader.ImportModule) then return end
 
 local pins = QuestieLoader:ImportModule("HBDPins")
@@ -10,15 +11,18 @@ local function HideDetachedWorldMapIcon(icon)
     end
 end
 
--- Questie can show the icon before coordinate conversion. A successful placement
--- reparents it to a map pin; a failed one can leave it visible on UIParent.
-hooksecurefunc(provider, "HandlePin", function(_, icon)
-    HideDetachedWorldMapIcon(icon)
-end)
+addon.OnSettingsLoaded(function()
+    if not addon.FeatureEnabled("questMapPins") then return end
 
--- Clean up any pins processed before this addon loaded.
-if pins.worldmapPins then
-    for icon in pairs(pins.worldmapPins) do
+    -- Questie can show the icon before coordinate conversion. If placement fails,
+    -- the icon can stay visible on UIParent.
+    hooksecurefunc(provider, "HandlePin", function(_, icon)
         HideDetachedWorldMapIcon(icon)
+    end)
+
+    if pins.worldmapPins then
+        for icon in pairs(pins.worldmapPins) do
+            HideDetachedWorldMapIcon(icon)
+        end
     end
-end
+end)

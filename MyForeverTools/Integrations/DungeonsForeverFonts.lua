@@ -1,3 +1,4 @@
+local _, addon = ...
 local locale = GetLocale()
 if locale == "zhCN" or locale == "zhTW" then return end
 
@@ -81,17 +82,21 @@ local function Initialize()
     end
 end
 
-local listener = CreateFrame("Frame")
-listener:RegisterEvent("ADDON_LOADED")
-listener:RegisterEvent("PLAYER_LOGIN")
-listener:RegisterEvent("PLAYER_ENTERING_WORLD")
-listener:SetScript("OnEvent", function(self, event, addonName)
-    if event == "ADDON_LOADED" then
-        if addonName ~= "DungeonsForever" then return end
-    else
-        self:UnregisterEvent(event)
-    end
+addon.OnSettingsLoaded(function()
+    if not addon.FeatureEnabled("handbookFont") then return end
+
+    local listener = CreateFrame("Frame")
+    listener:RegisterEvent("ADDON_LOADED")
+    listener:RegisterEvent("PLAYER_LOGIN")
+    listener:RegisterEvent("PLAYER_ENTERING_WORLD")
+    listener:SetScript("OnEvent", function(self, event, addonName)
+        if event == "ADDON_LOADED" then
+            if addonName ~= "DungeonsForever" then return end
+        else
+            self:UnregisterEvent(event)
+        end
+        Initialize()
+        C_Timer.After(0, Initialize)
+    end)
     Initialize()
-    C_Timer.After(0, Initialize)
 end)
-Initialize()
