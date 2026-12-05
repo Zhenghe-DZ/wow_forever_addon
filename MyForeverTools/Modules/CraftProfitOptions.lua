@@ -134,6 +134,18 @@ local function HideItemTooltip(owner)
     if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
 end
 
+local function AttachItemTooltip(button)
+    button:SetScript("OnEnter", function(self) ShowItemTooltip(self, self.itemID) end)
+    button:SetScript("OnLeave", HideItemTooltip)
+    button:SetScript("OnHide", HideItemTooltip)
+end
+
+local function SetTooltipItem(button, itemID)
+    if button.itemID == itemID then return end
+    button.itemID = itemID
+    if itemID and GameTooltip and GameTooltip:IsOwned(button) then ShowItemTooltip(button, itemID) end
+end
+
 local categories = Panel(14, 146)
 local catalog = Panel(168, 446)
 local inspector = Panel(622, 300)
@@ -180,10 +192,15 @@ detailScroll:SetPoint("BOTTOMRIGHT", -25, 4)
 local detailPage = CreateFrame("Frame", nil, detailScroll)
 detailPage:SetSize(272, 337)
 detailScroll:SetScrollChild(detailPage)
-local detailIcon = ItemIcon(detailPage, 39, 10, -9)
-local detailTitle = Label(detailPage, "GameFontNormalLarge", 58, -10, 200)
+local detailProduct = CreateFrame("Button", nil, detailPage)
+detailProduct:SetSize(250, 49)
+detailProduct:SetPoint("TOPLEFT", 10, -8)
+detailProduct:Hide()
+AttachItemTooltip(detailProduct)
+local detailIcon = ItemIcon(detailProduct, 39, 0, -1)
+local detailTitle = Label(detailProduct, "GameFontNormalLarge", 48, -2, 200)
 detailTitle:SetWordWrap(false)
-local detailProfession = Label(detailPage, "GameFontHighlightSmall", 58, -38, 200)
+local detailProfession = Label(detailProduct, "GameFontHighlightSmall", 48, -30, 200)
 local detailText = Label(detailPage, "GameFontHighlight", 12, -68, 244)
 detailText:SetSpacing(3)
 local materialHeading = Label(detailPage, "GameFontNormal", 12, 0, 244)
@@ -209,21 +226,17 @@ local function DrawDetailItem(index, top, itemID, name, secondary)
         row.name = Label(row, "GameFontHighlight", 37, -2, 203)
         row.name:SetWordWrap(false)
         row.secondary = Label(row, "GameFontHighlightSmall", 37, -20, 203)
-        row:SetScript("OnEnter", function(self) ShowItemTooltip(self, self.itemID) end)
-        row:SetScript("OnLeave", HideItemTooltip)
-        row:SetScript("OnHide", HideItemTooltip)
+        AttachItemTooltip(row)
         detailItems[index] = row
     end
     PlaceDetail(row, top)
-    local previous = row.itemID
-    row.itemID = itemID
+    SetTooltipItem(row, itemID)
     row:SetHeight(34)
     ShowItem(row.icon, itemID)
     row.name:SetText(name)
     row.secondary:SetText(secondary or "")
     if secondary then row.name:SetPoint("TOPLEFT", 37, -2) else row.name:SetPoint("TOPLEFT", 37, -10) end
     row:Show()
-    if previous ~= itemID and GameTooltip and GameTooltip:IsOwned(row) then ShowItemTooltip(row, itemID) end
 end
 
 local function HideDetailItems(first)
@@ -248,9 +261,8 @@ end
 local function DrawDetails(info, retries, token)
     if selected ~= info or not page:IsVisible() or token ~= detailGeneration then return end
     if not info then
-        detailIcon:Hide()
-        detailTitle:SetText("")
-        detailProfession:SetText("")
+        detailProduct:Hide()
+        detailProduct.itemID = nil
         local group = counts[profession]
         local needsPrices = group and group.profitable == 0 and group.missingMaterial + group.missingOutput > 0
         detailText:SetText(needsPrices and T.noValues or T.choose)
@@ -262,9 +274,10 @@ local function DrawDetails(info, retries, token)
         return
     end
     ShowItem(detailIcon, info.itemID)
-    detailIcon:Show()
     detailTitle:SetText(model.RecipeName(info))
     detailProfession:SetText(Profession(info.profession))
+    SetTooltipItem(detailProduct, info.itemID)
+    detailProduct:Show()
     local lines = {
         L.output:format(tostring(info.quantity), model.ItemName(info.itemID)),
         L.cost .. "  " .. Coins(info.cost), L.net .. "  " .. Coins(info.net),
