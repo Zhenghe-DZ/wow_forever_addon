@@ -89,7 +89,7 @@ RegisterFeaturePage(L.quests, {
 })
 RegisterFeaturePage(L.interface, { { "handbookFont", L.font } })
 
-Label(panel, "GameFontNormalLarge", -24, "MyForeverTools")
+Label(panel, "GameFontNormalLarge", -24, addon.generalTitle)
 local icon = CheckButton(panel, -54, L.icon)
 icon:SetScript("OnClick", function(self)
     if not addon.db then return end
@@ -97,12 +97,6 @@ icon:SetScript("OnClick", function(self)
     if addon.UpdateMinimap then addon.UpdateMinimap() end
 end)
 
-local buttonsAdded = 0
 panel:SetScript("OnShow", function()
     if addon.db then icon:SetChecked(not addon.db.minimapHidden) end
-    for i = buttonsAdded + 1, #addon.settingsPages do
-        local page = addon.settingsPages[i]
-        Button(panel, -104 - (i - 1) * 34, page.title, function() addon.OpenSettings(page.category) end)
-    end
-    buttonsAdded = #addon.settingsPages
 end)
