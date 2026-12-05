@@ -40,15 +40,7 @@ local translations = {
 }
 local locale = GetLocale()
 local L = translations[locale] or translations.enUS
-local professions = {
-    [40] = { "Poisons", "Gifte", "制毒" }, [129] = { "First Aid", "Erste Hilfe", "急救" },
-    [164] = { "Blacksmithing", "Schmiedekunst", "锻造" }, [165] = { "Leatherworking", "Lederverarbeitung", "制皮" },
-    [171] = { "Alchemy", "Alchemie", "炼金术" }, [182] = { "Herbalism", "Kräuterkunde", "草药学" },
-    [185] = { "Cooking", "Kochkunst", "烹饪" }, [186] = { "Mining", "Bergbau", "采矿" },
-    [197] = { "Tailoring", "Schneiderei", "裁缝" }, [202] = { "Engineering", "Ingenieurskunst", "工程学" },
-    [333] = { "Enchanting", "Verzauberkunst", "附魔" }, [356] = { "Fishing", "Angeln", "钓鱼" },
-    [393] = { "Skinning", "Kürschnerei", "剥皮" },
-}
+local professions = model.Professions
 
 local function Profession(id)
     local names = professions[id]
@@ -56,7 +48,18 @@ local function Profession(id)
 end
 
 local function Coins(copper)
-    return GetCoinTextureString(math.floor(copper), 11)
+    copper = math.floor(copper)
+    local formatCoins = C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString
+    if formatCoins then
+        local ok, display = pcall(formatCoins, copper, 11)
+        if ok and type(display) == "string" and display ~= "" then return display end
+    end
+    local gold = math.floor(copper / 10000)
+    local silver = math.floor(copper / 100) % 100
+    local remainder = copper % 100
+    if gold > 0 then return ("%dg %02ds %02dc"):format(gold, silver, remainder) end
+    if silver > 0 then return ("%ds %02dc"):format(silver, remainder) end
+    return ("%dc"):format(remainder)
 end
 
 local labels = {
@@ -116,33 +119,34 @@ local function ShowItem(icon, itemID)
     icon:SetTexture(C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID) or 134400)
 end
 
-local categories = Panel(14, 156)
-local catalog = Panel(178, 412)
-local inspector = Panel(598, 324)
+local categories = Panel(14, 146)
+local catalog = Panel(168, 446)
+local inspector = Panel(622, 300)
 local summary = Label(page, "GameFontHighlightSmall", 14, -418, 906)
-local title = Label(page, "GameFontNormalLarge", 14, -23, 155)
+local title = Label(page, "GameFontNormalLarge", 14, -23, 178)
 title:SetText(L.title)
 local matchCount = Label(catalog, "GameFontHighlightSmall", 12, -14, 150)
-Label(catalog, "GameFontNormal", 169, -13, 69, "RIGHT"):SetText(L.cost)
-Label(catalog, "GameFontNormal", 245, -13, 69, "RIGHT"):SetText(L.net)
-Label(catalog, "GameFontNormal", 321, -13, 69, "RIGHT"):SetText(L.profit)
+Label(catalog, "GameFontNormal", 189, -13, 70, "RIGHT"):SetText(L.cost)
+Label(catalog, "GameFontNormal", 267, -13, 73, "RIGHT"):SetText(L.net)
+Label(catalog, "GameFontNormal", 348, -13, 76, "RIGHT"):SetText(L.profit)
+local emptyCatalog = Label(catalog, "GameFontHighlight", 18, -62, 399)
 
 local search = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
-search:SetPoint("TOPLEFT", 183, -22)
-search:SetSize(174, 24)
+search:SetPoint("TOPLEFT", 201, -22)
+search:SetSize(160, 24)
 search:SetAutoFocus(false)
 search:SetMaxLetters(80)
-local placeholder = Label(search, "GameFontDisableSmall", 4, -5, 163)
+local placeholder = Label(search, "GameFontDisableSmall", 4, -5, 147)
 placeholder:SetText(T.search)
 search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 search:SetScript("OnEditFocusGained", function() placeholder:Hide() end)
 search:SetScript("OnEditFocusLost", function(self) placeholder:SetShown(self:GetText() == "") end)
 
-local sortMenu = Dropdown(369, 154, L.high)
-local feeMenu = Dropdown(533, 149, L.fee:format(5))
+local sortMenu = Dropdown(373, 154, L.high)
+local feeMenu = Dropdown(537, 155, L.fee:format(5))
 local refresh = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
-refresh:SetPoint("TOPLEFT", 698, -23)
+refresh:SetPoint("TOPLEFT", 704, -23)
 refresh:SetSize(106, 24)
 refresh:SetText(L.refresh)
 
@@ -159,13 +163,13 @@ local detailScroll = CreateFrame("ScrollFrame", nil, inspector, "UIPanelScrollFr
 detailScroll:SetPoint("TOPLEFT", 2, -3)
 detailScroll:SetPoint("BOTTOMRIGHT", -25, 4)
 local detailPage = CreateFrame("Frame", nil, detailScroll)
-detailPage:SetSize(296, 337)
+detailPage:SetSize(272, 337)
 detailScroll:SetScrollChild(detailPage)
 local detailIcon = ItemIcon(detailPage, 39, 10, -9)
-local detailTitle = Label(detailPage, "GameFontNormalLarge", 58, -10, 225)
+local detailTitle = Label(detailPage, "GameFontNormalLarge", 58, -10, 200)
 detailTitle:SetWordWrap(false)
-local detailProfession = Label(detailPage, "GameFontHighlightSmall", 58, -38, 225)
-local detailText = Label(detailPage, "GameFontHighlight", 12, -68, 267)
+local detailProfession = Label(detailPage, "GameFontHighlightSmall", 58, -38, 200)
+local detailText = Label(detailPage, "GameFontHighlight", 12, -68, 244)
 detailText:SetSpacing(3)
 
 local allRows, visible, counts, rows, categoryButtons = {}, {}, {}, {}, {}
@@ -185,7 +189,9 @@ local function DrawDetails(info, retries, token)
         detailIcon:Hide()
         detailTitle:SetText("")
         detailProfession:SetText("")
-        detailText:SetText(T.choose)
+        local group = counts[profession]
+        local needsPrices = group and group.profitable == 0 and group.missingMaterial + group.missingOutput > 0
+        detailText:SetText(needsPrices and T.noValues or T.choose)
         detailPage:SetHeight(337)
         return
     end
@@ -262,8 +268,8 @@ local function Pick(info)
     selected = info
     detailGeneration = detailGeneration + 1
     detailScroll:SetVerticalScroll(0)
-    DrawDetails(info, 10, detailGeneration)
     DrawRows()
+    DrawDetails(info, 10, detailGeneration)
 end
 
 local function DrawStatus()
@@ -275,8 +281,9 @@ local function DrawStatus()
         matchCount:SetText("")
         summary:SetText(message or L.empty)
     end
-    if not message and #visible == 0 then
-        detailText:SetText((group and (group.missingMaterial + group.missingOutput > 0) and T.noValues) or L.empty)
+    emptyCatalog:SetShown(#visible == 0)
+    if #visible == 0 then
+        emptyCatalog:SetText(message or L.empty)
     end
     for id, button in pairs(categoryButtons) do
         local info = counts[id]
@@ -315,12 +322,12 @@ local function ApplyFilters(resetScroll)
     scrollbar:SetMinMaxValues(0, limit)
     scrollbar:SetValue(offset)
     scrollbar:SetShown(limit > 0)
+    DrawStatus()
     if (replacement or visible[1]) ~= selected or not selected then
         Pick(replacement or visible[1])
     else
         DrawRows()
     end
-    DrawStatus()
 end
 
 local function Update(retries)
@@ -357,15 +364,15 @@ table.insert(ids, 1, 0)
 for index, id in ipairs(ids) do
     local button = CreateFrame("Button", nil, categories)
     button:SetPoint("TOPLEFT", 4, -5 - (index - 1) * 24)
-    button:SetSize(148, 23)
+    button:SetSize(138, 23)
     Highlight(button)
     button.active = button:CreateTexture(nil, "BACKGROUND")
     button.active:SetAllPoints()
     button.active:SetColorTexture(0.20, 0.41, 0.38, 0.68)
-    local titleText = Label(button, "GameFontHighlightSmall", 6, -6, 116)
+    local titleText = Label(button, "GameFontHighlightSmall", 6, -6, 105)
     titleText:SetWordWrap(false)
     titleText:SetText(id == 0 and L.all or Profession(id))
-    button.count = Label(button, "GameFontNormalSmall", 121, -6, 22, "RIGHT")
+    button.count = Label(button, "GameFontNormalSmall", 112, -6, 22, "RIGHT")
     button:SetScript("OnClick", function()
         if profession == id then return end
         profession = id
@@ -378,17 +385,17 @@ end
 for index = 1, maxRows do
     local row = CreateFrame("Button", nil, catalog)
     row:SetPoint("TOPLEFT", 4, -33 - (index - 1) * 30)
-    row:SetSize(388, 29)
+    row:SetSize(422, 29)
     Highlight(row)
     row.active = row:CreateTexture(nil, "BACKGROUND")
     row.active:SetAllPoints()
     row.active:SetColorTexture(0.18, 0.35, 0.32, 0.74)
     row.icon = ItemIcon(row, 23, 4, -3)
-    row.name = Label(row, "GameFontHighlightSmall", 33, -8, 131)
+    row.name = Label(row, "GameFontHighlightSmall", 33, -8, 151)
     row.name:SetWordWrap(false)
-    row.cost = Label(row, "GameFontHighlightSmall", 165, -8, 69, "RIGHT")
-    row.net = Label(row, "GameFontHighlightSmall", 241, -8, 69, "RIGHT")
-    row.profit = Label(row, "GameFontHighlightSmall", 317, -8, 69, "RIGHT")
+    row.cost = Label(row, "GameFontHighlightSmall", 185, -8, 70, "RIGHT")
+    row.net = Label(row, "GameFontHighlightSmall", 263, -8, 73, "RIGHT")
+    row.profit = Label(row, "GameFontHighlightSmall", 344, -8, 76, "RIGHT")
     row.profit:SetTextColor(0.48, 0.94, 0.71)
     row:SetScript("OnClick", function(self) if self.info then Pick(self.info) end end)
     row:SetScript("OnEnter", function(self)

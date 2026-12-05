@@ -1,6 +1,11 @@
 local addonName, addon = ...
 local model = {}
 addon.CraftProfit = model
+model.Professions = {
+    [164] = { "Blacksmithing", "Schmiedekunst", "锻造" }, [165] = { "Leatherworking", "Lederverarbeitung", "制皮" },
+    [171] = { "Alchemy", "Alchemie", "炼金术" }, [197] = { "Tailoring", "Schneiderei", "裁缝" },
+    [202] = { "Engineering", "Ingenieurskunst", "工程学" }, [333] = { "Enchanting", "Verzauberkunst", "附魔" },
+}
 
 local BATCH_SIZE = 80
 
@@ -105,17 +110,17 @@ function model.Build(cut, callback)
         for index = offset, math.min(offset + BATCH_SIZE - 1, #ids) do
             local id = ids[index]
             local recipe = recipes.Recipe(id)
-            local row, reason = Estimate(id, recipe, read, cut)
-            local category = row and "profitable" or reason
-            local all = counts[0]
-            all.total, all[category] = all.total + 1, all[category] + 1
             local profession = recipe and recipe.skillLineID
-            if profession then
+            if model.Professions[profession] then
+                local row, reason = Estimate(id, recipe, read, cut)
+                local category = row and "profitable" or reason
+                local all = counts[0]
                 local group = counts[profession] or NewCounts()
+                all.total, all[category] = all.total + 1, all[category] + 1
                 group.total, group[category] = group.total + 1, group[category] + 1
                 counts[profession] = group
+                if row then result[#result + 1] = row end
             end
-            if row then result[#result + 1] = row end
         end
         offset = offset + BATCH_SIZE
         if offset > #ids then
@@ -130,8 +135,15 @@ function model.Sources(recipeID)
     local api = APIs()
     if not api then return end
     local source, reason
-    if api.RecipeSources then source, reason = api.RecipeSources(recipeID) end
-    local requirement = api.RecipeRequirement and api.RecipeRequirement(recipeID)
+    if api.RecipeSources then
+        local ok, result, why = pcall(api.RecipeSources, recipeID)
+        if ok then source, reason = result, why end
+    end
+    local requirement
+    if api.RecipeRequirement then
+        local ok, result = pcall(api.RecipeRequirement, recipeID)
+        if ok then requirement = result end
+    end
     local bestDrop
     if source then
         for _, drop in ipairs(source.drops or {}) do
