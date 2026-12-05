@@ -2,9 +2,8 @@ local _, addon = ...
 local filter = {}
 addon.AuctionPriceFilter = filter
 
-local MAX_CHEAP_UNITS = 2
-local MAX_LOW_PRICE_RATIO = 0.60
-local MAX_SUPPORT_PRICE_RATIO = 1.25
+local MAX_LOW_PRICE_RATIO = 0.80
+local MAX_SUPPORT_PRICE_RATIO = 1.15
 local PROCESS_STEP = 200
 
 local function ReferencePrice(rows)
@@ -19,20 +18,35 @@ local function ReferencePrice(rows)
     if #valid < 2 then return end
 
     table.sort(valid, function(a, b) return a.price < b.price end)
-    local cheapUnits, separated = 0, false
+    local quantities = { 0 }
+    for index, row in ipairs(valid) do
+        quantities[index + 1] = quantities[index] + row.available
+    end
+
+    local supportEnd, uncertain = 1, false
     for index = 2, #valid do
         local previous, current = valid[index - 1], valid[index]
-        cheapUnits = cheapUnits + previous.available
-        if cheapUnits > MAX_CHEAP_UNITS then break end
         if previous.price <= current.price * MAX_LOW_PRICE_RATIO then
-            separated = true
-            local nextListing = valid[index + 1]
-            if nextListing and nextListing.price <= current.price * MAX_SUPPORT_PRICE_RATIO then
+            supportEnd = math.max(supportEnd, index)
+            while valid[supportEnd + 1] and valid[supportEnd + 1].price <= current.price * MAX_SUPPORT_PRICE_RATIO do
+                supportEnd = supportEnd + 1
+            end
+            local cheapListings, cheapUnits = index - 1, quantities[index]
+            local supportListings = supportEnd - index + 1
+            local supportUnits = quantities[supportEnd + 1] - cheapUnits
+            -- Price gaps alone also occur in thin markets. Compare both listing count and stock
+            -- inside the next price band so an unrelated expensive tier cannot justify the jump.
+            local strongDepth = supportListings >= 3 * cheapListings or supportUnits >= 8 * cheapUnits
+            if supportListings >= 2 and supportUnits >= 4 * cheapUnits and (cheapListings == 1 or strongDepth) then
                 return math.ceil(current.price), quantity, true
+            end
+            if supportListings < 2 and (cheapListings == 1 and cheapUnits <= quantity - cheapUnits
+                or cheapListings <= 3 and 4 * cheapUnits <= quantity - cheapUnits) then
+                uncertain = true
             end
         end
     end
-    if separated then return end
+    if uncertain then return end
     return math.ceil(valid[1].price), quantity, false
 end
 
