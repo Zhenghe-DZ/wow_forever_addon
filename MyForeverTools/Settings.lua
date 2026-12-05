@@ -136,6 +136,10 @@ function addon.RegisterSettingsPage(titleText, page, pageHeight)
     pageCount = pageCount + 1
     navigation:SetHeight(math.max(height - top - 2, 22 + pageCount * 38))
     button:SetScript("OnClick", function() SelectPage(entry) end)
+    return function(newHeight)
+        entry.height = newHeight
+        if selectedPage == entry then pageHost:SetHeight(math.max(contentHeight, newHeight)) end
+    end
 end
 
 local generalTitles = { deDE = "Allgemein", zhCN = "常规", zhTW = "一般" }
