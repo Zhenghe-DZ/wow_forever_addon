@@ -119,6 +119,21 @@ local function ShowItem(icon, itemID)
     icon:SetTexture(C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID) or 134400)
 end
 
+local function ShowItemTooltip(owner, itemID)
+    if not (itemID and GameTooltip and (GameTooltip.SetItemByID or GameTooltip.SetHyperlink)) then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+    if GameTooltip.SetItemByID then
+        GameTooltip:SetItemByID(itemID)
+    else
+        GameTooltip:SetHyperlink("item:" .. itemID)
+    end
+    GameTooltip:Show()
+end
+
+local function HideItemTooltip(owner)
+    if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+end
+
 local categories = Panel(14, 146)
 local catalog = Panel(168, 446)
 local inspector = Panel(622, 300)
@@ -171,6 +186,53 @@ detailTitle:SetWordWrap(false)
 local detailProfession = Label(detailPage, "GameFontHighlightSmall", 58, -38, 200)
 local detailText = Label(detailPage, "GameFontHighlight", 12, -68, 244)
 detailText:SetSpacing(3)
+local materialHeading = Label(detailPage, "GameFontNormal", 12, 0, 244)
+materialHeading:SetText(L.cost)
+local sourceHeading = Label(detailPage, "GameFontNormal", 12, 0, 244)
+sourceHeading:SetText(L.sources)
+local sourceText = Label(detailPage, "GameFontHighlight", 12, 0, 244)
+sourceText:SetSpacing(3)
+local detailItems = {}
+
+local function PlaceDetail(widget, top)
+    widget:ClearAllPoints()
+    widget:SetPoint("TOPLEFT", detailPage, "TOPLEFT", 12, -top)
+end
+
+local function DrawDetailItem(index, top, itemID, name, secondary)
+    local row = detailItems[index]
+    if not row then
+        row = CreateFrame("Button", nil, detailPage)
+        row:SetWidth(244)
+        Highlight(row)
+        row.icon = ItemIcon(row, 27, 3, -3)
+        row.name = Label(row, "GameFontHighlight", 37, -2, 203)
+        row.name:SetWordWrap(false)
+        row.secondary = Label(row, "GameFontHighlightSmall", 37, -20, 203)
+        row:SetScript("OnEnter", function(self) ShowItemTooltip(self, self.itemID) end)
+        row:SetScript("OnLeave", HideItemTooltip)
+        row:SetScript("OnHide", HideItemTooltip)
+        detailItems[index] = row
+    end
+    PlaceDetail(row, top)
+    local previous = row.itemID
+    row.itemID = itemID
+    row:SetHeight(34)
+    ShowItem(row.icon, itemID)
+    row.name:SetText(name)
+    row.secondary:SetText(secondary or "")
+    if secondary then row.name:SetPoint("TOPLEFT", 37, -2) else row.name:SetPoint("TOPLEFT", 37, -10) end
+    row:Show()
+    if previous ~= itemID and GameTooltip and GameTooltip:IsOwned(row) then ShowItemTooltip(row, itemID) end
+end
+
+local function HideDetailItems(first)
+    for index = first, #detailItems do
+        local row = detailItems[index]
+        row:Hide()
+        row.itemID = nil
+    end
+end
 
 local allRows, visible, counts, rows, categoryButtons = {}, {}, {}, {}, {}
 local profession, ascending, fee, offset = 0, false, 5, 0
@@ -192,6 +254,10 @@ local function DrawDetails(info, retries, token)
         local group = counts[profession]
         local needsPrices = group and group.profitable == 0 and group.missingMaterial + group.missingOutput > 0
         detailText:SetText(needsPrices and T.noValues or T.choose)
+        materialHeading:Hide()
+        sourceHeading:Hide()
+        sourceText:Hide()
+        HideDetailItems(1)
         detailPage:SetHeight(337)
         return
     end
@@ -205,23 +271,35 @@ local function DrawDetails(info, retries, token)
         "|cff7ee5ae" .. L.profit .. "|r  " .. Coins(info.profit),
     }
     if info.age then lines[#lines + 1] = L.age:format(info.age) end
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "|cfff5c971" .. L.cost .. "|r"
-    for _, material in ipairs(info.reagents) do
+    detailText:SetText(table.concat(lines, "\n"))
+    local top = 80 + detailText:GetStringHeight()
+    PlaceDetail(materialHeading, top)
+    materialHeading:Show()
+    top = top + 21
+    for index, material in ipairs(info.reagents) do
         local vendor = material.vendor and (" · " .. L.vendorPrice) or ""
-        lines[#lines + 1] = ("%s × %s  %s%s"):format(material.quantity, model.ItemName(material.itemID),
-            Coins(material.unit * material.quantity), vendor)
+        DrawDetailItem(index, top, material.itemID, ("%s × %s"):format(material.quantity, model.ItemName(material.itemID)),
+            Coins(material.unit * material.quantity) .. vendor)
+        top = top + 37
     end
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "|cfff5c971" .. L.sources .. "|r"
-    local start = #lines
+    top = top + 5
+    PlaceDetail(sourceHeading, top)
+    sourceHeading:Show()
+    top = top + 21
     local data, requirement, best, reason = model.Sources(info.recipeID)
+    local pattern = data and data.itemID or requirement and requirement.recipeItem
+    local nextItem = #info.reagents + 1
+    if type(pattern) == "number" and pattern > 0 then
+        DrawDetailItem(nextItem, top, pattern, model.ItemName(pattern))
+        top = top + 38
+        nextItem = nextItem + 1
+    end
+    HideDetailItems(nextItem)
+
+    lines = {}
     if requirement and requirement.source == "trainer" then
         lines[#lines + 1] = L.trainer .. (requirement.skill and (" · " .. L.skill:format(requirement.skill)) or "")
     end
-    local pattern = data and data.itemID or requirement and requirement.recipeItem
-    if pattern then lines[#lines + 1] = L.pattern:format(model.ItemName(pattern)) end
-    local beforeSources = #lines
     if data then
         for _, npc in ipairs(data.vendors or {}) do
             if npc.usable ~= false and npc.name then lines[#lines + 1] = L.vendor:format(Location(npc)) end
@@ -239,13 +317,15 @@ local function DrawDetails(info, retries, token)
     if reason == "loading" and retries > 0 then
         lines[#lines + 1] = L.loading
         C_Timer.After(0.35, function() DrawDetails(info, retries - 1, token) end)
-    elseif #lines == start or (pattern and #lines == beforeSources) then
+    elseif #lines == 0 then
         lines[#lines + 1] = L.unknown
     end
     lines[#lines + 1] = ""
     lines[#lines + 1] = L.detailHint
-    detailText:SetText(table.concat(lines, "\n"))
-    detailPage:SetHeight(math.max(337, 82 + detailText:GetStringHeight()))
+    PlaceDetail(sourceText, top)
+    sourceText:SetText(table.concat(lines, "\n"))
+    sourceText:Show()
+    detailPage:SetHeight(math.max(337, top + sourceText:GetStringHeight() + 14))
 end
 
 local function DrawRows()
@@ -399,14 +479,9 @@ for index = 1, maxRows do
     row.profit:SetTextColor(0.48, 0.94, 0.71)
     row:SetScript("OnClick", function(self) if self.info then Pick(self.info) end end)
     row:SetScript("OnEnter", function(self)
-        if not (self.info and GameTooltip and GameTooltip.SetItemByID) then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetItemByID(self.info.itemID)
-        GameTooltip:Show()
+        if self.info then ShowItemTooltip(self, self.info.itemID) end
     end)
-    row:SetScript("OnLeave", function(self)
-        if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-    end)
+    row:SetScript("OnLeave", HideItemTooltip)
     rows[index] = row
 end
 
