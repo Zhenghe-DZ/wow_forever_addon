@@ -64,26 +64,26 @@ end
 local function Estimate(recipeID, recipe, price, cut)
     local output = recipe and recipe.output
     if not (output and Positive(output.itemID) and Positive(output.quantity) and recipe.skillLineID
-        and recipe.reagents and #recipe.reagents > 0) then return end
+        and recipe.reagents and #recipe.reagents > 0) then return nil, "unavailable" end
+    local bind = C_Item and C_Item.GetItemInfo and select(14, C_Item.GetItemInfo(output.itemID))
+    if bind == 1 or bind == 4 then return nil, "unavailable" end -- Bind on pickup or quest item.
     local outputPrice = price(output.itemID)
-    if not outputPrice.buyout then return end
+    if not outputPrice.buyout then return nil, "missingOutput" end
     local gross = math.floor(outputPrice.buyout * output.quantity)
     local net = gross - math.floor(gross * cut / 100)
     local age, cost = outputPrice.age, 0
     local reagents = {}
     for _, reagent in ipairs(recipe.reagents) do
-        if not (Positive(reagent.itemID) and Positive(reagent.quantity)) then return end
+        if not (Positive(reagent.itemID) and Positive(reagent.quantity)) then return nil, "unavailable" end
         local quote = price(reagent.itemID)
         local vendor = quote.vendor and (not quote.buyout or quote.vendor < quote.buyout)
         local unit = vendor and quote.vendor or quote.buyout
-        if not unit then return end
+        if not unit then return nil, "missingMaterial" end
         cost = cost + unit * reagent.quantity
-        if cost >= net then return end
+        if cost >= net then return nil, "unprofitable" end
         if not vendor and quote.age then age = math.max(age or 0, quote.age) end
         reagents[#reagents + 1] = { itemID = reagent.itemID, quantity = reagent.quantity, unit = unit, vendor = vendor }
     end
-    local bind = C_Item and C_Item.GetItemInfo and select(14, C_Item.GetItemInfo(output.itemID))
-    if bind == 1 or bind == 4 then return end -- Bind on pickup or quest item.
     return {
         recipeID = recipeID, itemID = output.itemID, quantity = output.quantity, profession = recipe.skillLineID,
         cost = cost, net = net, profit = net - cost, age = age, reagents = reagents,
@@ -96,17 +96,31 @@ function model.Build(cut, callback)
     local ids, reason = recipes.Recipes()
     if not ids then return nil, reason or "loading" end
     local result, read, offset = {}, NewPriceReader(prices), 1
+    local function NewCounts()
+        return { total = 0, profitable = 0, missingOutput = 0, missingMaterial = 0, unavailable = 0, unprofitable = 0 }
+    end
+    local counts = { [0] = NewCounts() }
     local timer
     timer = C_Timer.NewTicker(0, function()
         for index = offset, math.min(offset + BATCH_SIZE - 1, #ids) do
             local id = ids[index]
-            local row = Estimate(id, recipes.Recipe(id), read, cut)
+            local recipe = recipes.Recipe(id)
+            local row, reason = Estimate(id, recipe, read, cut)
+            local category = row and "profitable" or reason
+            local all = counts[0]
+            all.total, all[category] = all.total + 1, all[category] + 1
+            local profession = recipe and recipe.skillLineID
+            if profession then
+                local group = counts[profession] or NewCounts()
+                group.total, group[category] = group.total + 1, group[category] + 1
+                counts[profession] = group
+            end
             if row then result[#result + 1] = row end
         end
         offset = offset + BATCH_SIZE
         if offset > #ids then
             timer:Cancel()
-            callback(result)
+            callback(result, counts)
         end
     end)
     return timer

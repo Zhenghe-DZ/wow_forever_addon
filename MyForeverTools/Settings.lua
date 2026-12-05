@@ -90,6 +90,11 @@ pageHost:SetSize(width - sidebarWidth - 32, contentHeight)
 content:SetScrollChild(pageHost)
 
 local firstPage, selectedPage, pageCount = nil, nil, 0
+local function FitWindow()
+    local scale = math.min(1, (UIParent:GetWidth() - 24) / window:GetWidth(), (UIParent:GetHeight() - 24) / height)
+    if scale > 0 then window:SetScale(scale) end
+end
+
 local function SelectPage(entry)
     if selectedPage == entry then return end
     if selectedPage then
@@ -99,6 +104,9 @@ local function SelectPage(entry)
         selectedPage.label:SetTextColor(0.76, 0.81, 0.83)
     end
     selectedPage = entry
+    window:SetWidth(entry.width)
+    pageHost:SetWidth(entry.width - sidebarWidth - 32)
+    FitWindow()
     pageHost:SetHeight(math.max(contentHeight, entry.height))
     content:SetVerticalScroll(0)
     entry.frame:Show()
@@ -107,7 +115,7 @@ local function SelectPage(entry)
     entry.label:SetTextColor(0.88, 1, 0.97)
 end
 
-function addon.RegisterSettingsPage(titleText, page, pageHeight)
+function addon.RegisterSettingsPage(titleText, page, pageHeight, pageWidth)
     page:Hide()
     page:SetParent(pageHost)
     page:SetAllPoints(pageHost)
@@ -131,7 +139,8 @@ function addon.RegisterSettingsPage(titleText, page, pageHeight)
     label:SetText(titleText)
     label:SetTextColor(0.76, 0.81, 0.83)
 
-    local entry = { frame = page, height = pageHeight or contentHeight, button = button, indicator = indicator, label = label }
+    local entry = { frame = page, height = pageHeight or contentHeight, width = pageWidth or width,
+        button = button, indicator = indicator, label = label }
     firstPage = firstPage or entry
     pageCount = pageCount + 1
     navigation:SetHeight(math.max(height - top - 2, 22 + pageCount * 38))
@@ -147,10 +156,6 @@ addon.generalTitle = generalTitles[GetLocale()] or "General"
 addon.settingsPanel = CreateFrame("Frame", nil, pageHost)
 addon.RegisterSettingsPage(addon.generalTitle, addon.settingsPanel)
 
-local function FitWindow()
-    local scale = math.min(1, (UIParent:GetWidth() - 24) / width, (UIParent:GetHeight() - 24) / height)
-    if scale > 0 then window:SetScale(scale) end
-end
 window:RegisterEvent("UI_SCALE_CHANGED")
 window:RegisterEvent("DISPLAY_SIZE_CHANGED")
 window:SetScript("OnEvent", FitWindow)
