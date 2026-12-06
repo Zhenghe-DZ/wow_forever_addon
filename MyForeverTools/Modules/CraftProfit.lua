@@ -3,7 +3,8 @@ local model = {}
 addon.CraftProfit = model
 model.Professions = {
     [164] = { "Blacksmithing", "Schmiedekunst", "锻造" }, [165] = { "Leatherworking", "Lederverarbeitung", "制皮" },
-    [171] = { "Alchemy", "Alchemie", "炼金术" }, [197] = { "Tailoring", "Schneiderei", "裁缝" },
+    [171] = { "Alchemy", "Alchemie", "炼金术" }, [185] = { "Cooking", "Kochkunst", "烹饪" },
+    [197] = { "Tailoring", "Schneiderei", "裁缝" },
     [202] = { "Engineering", "Ingenieurskunst", "工程学" }, [333] = { "Enchanting", "Verzauberkunst", "附魔" },
 }
 
