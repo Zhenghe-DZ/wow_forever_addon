@@ -134,10 +134,37 @@ local function HideItemTooltip(owner)
     if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
 end
 
-local function AttachItemTooltip(button)
+local function LinkToChat(itemID)
+    if not IsModifiedClick("CHATLINK") then return false end
+    local getActive = ChatFrameUtil and ChatFrameUtil.GetActiveWindow or ChatEdit_GetActiveWindow
+    local insert = ChatFrameUtil and ChatFrameUtil.InsertLink or ChatEdit_InsertLink
+    if not (itemID and getActive and insert and C_Item and C_Item.GetItemInfo) then return true end
+    local editBox = getActive()
+    if not editBox then return true end
+
+    local function InsertIfStillEditing(link)
+        if not link or getActive() ~= editBox or (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+            and C_ChatInfo.InChatMessagingLockdown()) then return end
+        insert(link)
+    end
+
+    local _, link = C_Item.GetItemInfo(itemID)
+    if link then
+        InsertIfStillEditing(link)
+    elseif Item and Item.CreateFromItemID then
+        Item:CreateFromItemID(itemID):ContinueOnItemLoad(function()
+            local _, loadedLink = C_Item.GetItemInfo(itemID)
+            InsertIfStillEditing(loadedLink)
+        end)
+    end
+    return true
+end
+
+local function AttachItemInteractions(button)
     button:SetScript("OnEnter", function(self) ShowItemTooltip(self, self.itemID) end)
     button:SetScript("OnLeave", HideItemTooltip)
     button:SetScript("OnHide", HideItemTooltip)
+    button:SetScript("OnClick", function(self) LinkToChat(self.itemID) end)
 end
 
 local function SetTooltipItem(button, itemID)
@@ -196,7 +223,7 @@ local detailProduct = CreateFrame("Button", nil, detailPage)
 detailProduct:SetSize(250, 49)
 detailProduct:SetPoint("TOPLEFT", 10, -8)
 detailProduct:Hide()
-AttachItemTooltip(detailProduct)
+AttachItemInteractions(detailProduct)
 local detailIcon = ItemIcon(detailProduct, 39, 0, -1)
 local detailTitle = Label(detailProduct, "GameFontNormalLarge", 48, -2, 200)
 detailTitle:SetWordWrap(false)
@@ -226,7 +253,7 @@ local function DrawDetailItem(index, top, itemID, name, secondary)
         row.name = Label(row, "GameFontHighlight", 37, -2, 203)
         row.name:SetWordWrap(false)
         row.secondary = Label(row, "GameFontHighlightSmall", 37, -20, 203)
-        AttachItemTooltip(row)
+        AttachItemInteractions(row)
         detailItems[index] = row
     end
     PlaceDetail(row, top)
@@ -490,7 +517,9 @@ for index = 1, maxRows do
     row.net = Label(row, "GameFontHighlightSmall", 263, -8, 73, "RIGHT")
     row.profit = Label(row, "GameFontHighlightSmall", 344, -8, 76, "RIGHT")
     row.profit:SetTextColor(0.48, 0.94, 0.71)
-    row:SetScript("OnClick", function(self) if self.info then Pick(self.info) end end)
+    row:SetScript("OnClick", function(self)
+        if self.info and not LinkToChat(self.info.itemID) then Pick(self.info) end
+    end)
     row:SetScript("OnEnter", function(self)
         if self.info then ShowItemTooltip(self, self.info.itemID) end
     end)
