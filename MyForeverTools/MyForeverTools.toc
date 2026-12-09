@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: MyForeverTools
 ## Notes: Personal tools for WoW Forever
-## Version: 0.10.5
+## Version: 0.10.6
 ## OptionalDeps: DungeonsForever, Questie, Auctionator, SkillUpForever
 ## SavedVariables: MyForeverToolsDB
 ## SavedVariablesPerCharacter: MyForeverToolsSwimDB
@@ -15,6 +15,7 @@ Integrations\AuctionatorPrices.lua
 
 Modules\SwimGear.lua
 Modules\SwimGearOptions.lua
+Modules\BackpackFreeSlots.lua
 SettingsPages.lua
 Modules\AuctionPriceOptions.lua
 Modules\CraftProfit.lua
