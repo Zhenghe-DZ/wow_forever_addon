@@ -11,6 +11,7 @@ local translations = {
         font = "Fix Chinese text in DungeonsForever",
         independentWindows = "Allow the auction house, map and professions to overlap",
         alerts = "Alerts", dragonslayer = "Rallying Cry of the Dragonslayer",
+        dragonslayerVolume = "Alert volume", previewAlert = "Preview",
         dragonslayerHelp = "Plays the alert for up to 30 seconds. Close the pop-up to silence it.",
         reloadHint = "Changes on this page take effect after reloading the UI.", reload = "Reload UI",
         iconTooltip = "Click to open settings. Drag to move.",
@@ -23,6 +24,7 @@ local translations = {
         font = "Chinesische Schrift in DungeonsForever korrigieren",
         independentWindows = "Auktionshaus, Karte und Berufe gleichzeitig öffnen",
         alerts = "Hinweise", dragonslayer = "Schlachtruf der Drachentöter",
+        dragonslayerVolume = "Lautstärke des Warntons", previewAlert = "Probehören",
         dragonslayerHelp = "Der Warnton ertönt bis zu 30 Sekunden. Schließe das Hinweisfenster, um ihn zu stoppen.",
         reloadHint = "Änderungen auf dieser Seite werden nach dem Neuladen der Benutzeroberfläche wirksam.",
         reload = "UI neu laden", iconTooltip = "Klicken für Einstellungen. Ziehen zum Verschieben.",
@@ -35,6 +37,7 @@ local translations = {
         font = "修复无限副本手册的中文字体",
         independentWindows = "拍卖行、任务地图和制造业窗口独立显示",
         alerts = "提示", dragonslayer = "奥尼克西亚龙头 Buff",
+        dragonslayerVolume = "提示音量", previewAlert = "试听",
         dragonslayerHelp = "获得增益后，提示音最多重复播放 30 秒。关闭弹窗即可静音。",
         reloadHint = "本页的改动将在重载界面后生效。", reload = "重载界面",
         iconTooltip = "点击打开设置，拖动调整位置。",
@@ -117,8 +120,38 @@ if addon.UpdateDragonslayerAlert then
         addon.db.features.dragonslayerAlert = not not self:GetChecked()
         addon.UpdateDragonslayerAlert()
     end)
+    local volume
+    if addon.PreviewDragonslayerSound then
+        volume = CreateFrame("Slider", nil, alerts, "OptionsSliderTemplate")
+        volume:SetPoint("TOPLEFT", 28, -142)
+        volume:SetWidth(240)
+        volume:SetMinMaxValues(0, 100)
+        volume:SetValueStep(5)
+        volume:SetObeyStepOnDrag(true)
+        volume.Low:SetText("0%")
+        volume.High:SetText("100%")
+
+        local preview = CreateFrame("Button", nil, alerts, "UIPanelButtonTemplate")
+        preview:SetPoint("LEFT", volume, "RIGHT", 18, 0)
+        preview:SetSize(112, 26)
+        preview:SetText(L.previewAlert)
+        preview:SetScript("OnClick", addon.PreviewDragonslayerSound)
+
+        local function UpdateVolume(value)
+            volume.Text:SetText(("%s  %d%%"):format(L.dragonslayerVolume, value))
+            preview:SetEnabled(value > 0)
+        end
+        volume:SetScript("OnValueChanged", function(_, value)
+            if not addon.db then return end
+            addon.SetDragonslayerVolume(value)
+            UpdateVolume(value)
+        end)
+        UpdateVolume(100)
+    end
     alerts:SetScript("OnShow", function()
-        if addon.db then dragonslayer:SetChecked(addon.db.features.dragonslayerAlert == true) end
+        if not addon.db then return end
+        dragonslayer:SetChecked(addon.db.features.dragonslayerAlert == true)
+        if volume then volume:SetValue(addon.GetDragonslayerVolume()) end
     end)
     addon.RegisterSettingsPage(L.alerts, alerts)
 end

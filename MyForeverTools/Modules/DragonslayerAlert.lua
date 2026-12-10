@@ -11,19 +11,50 @@ local message = ({
 local popup = "MYFOREVERTOOLS_DRAGONSLAYER_ALERT"
 local alarmDuration, repeatInterval = 30, 2
 local ticker, cutoff, soundHandle
+local playWithVolume = C_Sound and C_Sound.PlaySoundWithOptions
+
+local function StopAlertSound()
+    if soundHandle then StopSound(soundHandle, 0) end
+    soundHandle = nil
+end
+
+function addon.GetDragonslayerVolume()
+    local volume = tonumber(addon.db.dragonslayerVolume) or 100
+    return math.max(0, math.min(100, math.floor(volume + 0.5)))
+end
+
+function addon.SetDragonslayerVolume(volume)
+    addon.db.dragonslayerVolume = volume
+    if volume == 0 then StopAlertSound() end
+end
 
 local function StopAlarm()
     if ticker then ticker:Cancel() end
     if cutoff then cutoff:Cancel() end
-    if soundHandle then StopSound(soundHandle, 0) end
-    ticker, cutoff, soundHandle = nil, nil, nil
+    ticker, cutoff = nil, nil
+    StopAlertSound()
 end
 
 local function PlayAlarmSound()
-    if soundHandle then StopSound(soundHandle, 0) end
-    local _, handle = PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master")
+    StopAlertSound()
+    local soundKit = SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959
+    if not playWithVolume then
+        local _, handle = PlaySound(soundKit, "Master")
+        soundHandle = handle
+        return
+    end
+
+    local volume = addon.GetDragonslayerVolume()
+    if volume == 0 then return end
+    local _, handle = playWithVolume({
+        soundKitID = soundKit,
+        uiSoundSubType = "Master",
+        volumeOverride = volume / 100,
+    })
     soundHandle = handle
 end
+
+if playWithVolume then addon.PreviewDragonslayerSound = PlayAlarmSound end
 
 local function StartAlarm()
     StopAlarm()
