@@ -82,42 +82,90 @@ StaticPopupDialogs[popup] = {
 }
 
 local events = CreateFrame("Frame")
-local inWorld, hadBuff, previousExpiration
+local inWorld, lastApplication
 local isSecret = issecretvalue or function() return false end
 
-local function ReadBuff(notify)
-    local aura = getAura(355363)
-    if isSecret(aura) then return end
-    if not aura then aura = getAura(22888) end
-    if isSecret(aura) then return end
-    local expiration = aura and aura.expirationTime
-    if isSecret(expiration) then expiration = nil end
-    local refreshed = previousExpiration and previousExpiration > 0
-        and expiration and expiration > previousExpiration + 2
-    local received = aura and (not hadBuff or refreshed)
-    hadBuff, previousExpiration = aura ~= nil, expiration
-    if notify and received then StartAlarm() end
+-- UiMapIDs for the six capital cities, including their Classic map IDs.
+local capitalMaps = {
+    [84] = true, [85] = true, [87] = true, [88] = true, [89] = true, [90] = true,
+    [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true,
+}
+local freshSeconds = 5
+
+local function InCapital()
+    local mapID = C_Map.GetBestMapForUnit("player")
+    while mapID and mapID > 0 do
+        if capitalMaps[mapID] then return true end
+        local map = C_Map.GetMapInfo(mapID)
+        mapID = map and map.parentMapID
+    end
+    return false
+end
+
+local function ReadApplication(spellID)
+    local aura = getAura(spellID)
+    if isSecret(aura) or not aura then return end
+    local id, duration, expires = aura.auraInstanceID, aura.duration, aura.expirationTime
+    if isSecret(id) or isSecret(duration) or isSecret(expires) then return end
+    if type(id) == "number" and type(duration) == "number" and duration > 0 and type(expires) == "number" and expires > 0 then
+        return id, expires - duration
+    end
+end
+
+local function ReadDragonslayer()
+    local id, applied = ReadApplication(22888)
+    if id then return id, applied end
+    return ReadApplication(355363)
+end
+
+local function ObserveApplication(update)
+    if IsInInstance() or isSecret(update) then return end
+    local id, applied = ReadDragonslayer()
+    if not id then return end
+
+    -- World entry and full aura updates can include buffs already on the character.
+    if not update or update.isFullUpdate then
+        lastApplication = math.max(lastApplication or applied, applied)
+        return
+    end
+
+    local changed = update.updatedAuraInstanceIDs and tContains(update.updatedAuraInstanceIDs, id)
+    if not changed and update.addedAuras then
+        for _, aura in ipairs(update.addedAuras) do
+            if not isSecret(aura) and not isSecret(aura.auraInstanceID) and aura.auraInstanceID == id then
+                changed = true
+                break
+            end
+        end
+    end
+    if not changed then return end
+
+    local age = GetTime() - applied
+    local fresh = age >= -1 and age <= freshSeconds
+        and (not lastApplication or applied > lastApplication + freshSeconds)
+    lastApplication = math.max(lastApplication or applied, applied)
+    if fresh and InCapital() then StartAlarm() end
 end
 
 function addon.UpdateDragonslayerAlert()
     if not inWorld then return end
     if addon.db.features.dragonslayerAlert == true then
-        ReadBuff(false)
+        if IsInInstance() then StaticPopup_Hide(popup) end
+        ObserveApplication()
         events:RegisterUnitEvent("UNIT_AURA", "player")
     else
         events:UnregisterEvent("UNIT_AURA")
-        hadBuff, previousExpiration = nil, nil
+        lastApplication = nil
         StaticPopup_Hide(popup)
     end
 end
 
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:SetScript("OnEvent", function(self, event)
+events:SetScript("OnEvent", function(_, event, _, update)
     if event == "PLAYER_ENTERING_WORLD" then
         inWorld = true
-        self:UnregisterEvent(event)
         addon.OnSettingsLoaded(addon.UpdateDragonslayerAlert)
     else
-        ReadBuff(true)
+        ObserveApplication(update)
     end
 end)
