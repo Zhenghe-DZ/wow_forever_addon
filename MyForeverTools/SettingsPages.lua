@@ -9,6 +9,8 @@ local translations = {
         tracker = "Open the map and quest details from the Questie tracker",
         pins = "Hide detached Questie map icons in the middle of the screen",
         font = "Fix Chinese text in DungeonsForever",
+        alerts = "Alerts", dragonslayer = "Rallying Cry of the Dragonslayer",
+        dragonslayerHelp = "Shows a pop-up and plays a sound when you receive the buff.",
         reloadHint = "Changes on this page take effect after reloading the UI.", reload = "Reload UI",
         iconTooltip = "Click to open settings. Drag to move.",
     },
@@ -18,6 +20,8 @@ local translations = {
         tracker = "Karte und Questdetails aus der Questie-Verfolgung öffnen",
         pins = "Verirrte Questie-Kartensymbole in der Bildschirmmitte ausblenden",
         font = "Chinesische Schrift in DungeonsForever korrigieren",
+        alerts = "Hinweise", dragonslayer = "Schlachtruf der Drachentöter",
+        dragonslayerHelp = "Zeigt ein Fenster an und spielt einen Ton ab, wenn du den Buff erhältst.",
         reloadHint = "Änderungen auf dieser Seite werden nach dem Neuladen der Benutzeroberfläche wirksam.",
         reload = "UI neu laden", iconTooltip = "Klicken für Einstellungen. Ziehen zum Verschieben.",
     },
@@ -27,6 +31,8 @@ local translations = {
         tracker = "点击 Questie 任务追踪时打开地图和任务详情",
         pins = "隐藏残留在屏幕中央的 Questie 地图图标",
         font = "修复无限副本手册的中文字体",
+        alerts = "提示", dragonslayer = "奥尼克西亚龙头 Buff",
+        dragonslayerHelp = "获得增益时弹窗并播放提示音。",
         reloadHint = "本页的改动将在重载界面后生效。", reload = "重载界面",
         iconTooltip = "点击打开设置，拖动调整位置。",
     },
@@ -88,6 +94,22 @@ RegisterFeaturePage(L.quests, {
     { "questMapPins", L.pins },
 })
 RegisterFeaturePage(L.interface, { { "handbookFont", L.font } })
+
+if addon.UpdateDragonslayerAlert then
+    local alerts = CreateFrame("Frame")
+    Label(alerts, "GameFontNormalLarge", -24, L.alerts)
+    local dragonslayer = CheckButton(alerts, -54, L.dragonslayer)
+    Label(alerts, "GameFontHighlight", -88, L.dragonslayerHelp)
+    dragonslayer:SetScript("OnClick", function(self)
+        if not addon.db then return end
+        addon.db.features.dragonslayerAlert = not not self:GetChecked()
+        addon.UpdateDragonslayerAlert()
+    end)
+    alerts:SetScript("OnShow", function()
+        if addon.db then dragonslayer:SetChecked(addon.db.features.dragonslayerAlert == true) end
+    end)
+    addon.RegisterSettingsPage(L.alerts, alerts)
+end
 
 Label(panel, "GameFontNormalLarge", -24, addon.generalTitle)
 local icon = CheckButton(panel, -54, L.icon)
