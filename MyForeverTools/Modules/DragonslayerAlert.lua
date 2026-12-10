@@ -9,12 +9,45 @@ local message = ({
 })[GetLocale()] or "You received Rallying Cry of the Dragonslayer."
 
 local popup = "MYFOREVERTOOLS_DRAGONSLAYER_ALERT"
+local alarmDuration, repeatInterval = 30, 2
+local ticker, cutoff, soundHandle
+
+local function StopAlarm()
+    if ticker then ticker:Cancel() end
+    if cutoff then cutoff:Cancel() end
+    if soundHandle then StopSound(soundHandle, 0) end
+    ticker, cutoff, soundHandle = nil, nil, nil
+end
+
+local function PlayAlarmSound()
+    if soundHandle then StopSound(soundHandle, 0) end
+    local _, handle = PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master")
+    soundHandle = handle
+end
+
+local function StartAlarm()
+    StopAlarm()
+    if not StaticPopup_Show(popup) then return end
+
+    local deadline = GetTime() + alarmDuration
+    PlayAlarmSound()
+    ticker = C_Timer.NewTicker(repeatInterval, function()
+        if GetTime() >= deadline then
+            StopAlarm()
+        else
+            PlayAlarmSound()
+        end
+    end)
+    cutoff = C_Timer.NewTimer(alarmDuration, StopAlarm)
+end
+
 StaticPopupDialogs[popup] = {
     text = message,
     button1 = OKAY,
     timeout = 0,
     whileDead = true,
     hideOnEscape = true,
+    OnHide = StopAlarm,
 }
 
 local events = CreateFrame("Frame")
@@ -32,10 +65,7 @@ local function ReadBuff(notify)
         and expiration and expiration > previousExpiration + 2
     local received = aura and (not hadBuff or refreshed)
     hadBuff, previousExpiration = aura ~= nil, expiration
-    if notify and received then
-        StaticPopup_Show(popup)
-        PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master")
-    end
+    if notify and received then StartAlarm() end
 end
 
 function addon.UpdateDragonslayerAlert()
