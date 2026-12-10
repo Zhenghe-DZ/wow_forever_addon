@@ -13,11 +13,37 @@ local windows = {
 local attached, waitingForHide = {}, {}
 local front
 
+local function KeepAboveParent(frame)
+    if not frame then return end
+    if InCombatLockdown() and frame:IsProtected() then return end
+    local level = frame:GetParent():GetFrameLevel()
+    if frame:GetFrameLevel() <= level then frame:SetFrameLevel(level + 1) end
+end
+
+local function FixProfessionRankBars(frame)
+    local function FixBar(bar)
+        if not bar then return end
+        KeepAboveParent(bar)
+        KeepAboveParent(bar.Rank)
+    end
+
+    FixBar(frame.CraftingPage and frame.CraftingPage.RankBar)
+    local book = frame.BookPage and frame.BookPage.ProfessionsContentFrame
+    if not book then return end
+    for _, key in ipairs({ "PrimaryProfession1", "PrimaryProfession2",
+        "SecondaryProfession1", "SecondaryProfession2", "SecondaryProfession3" }) do
+        local card = book[key]
+        FixBar(card and card.StatusBar)
+    end
+end
+
 local function Raise(frame)
     if not frame or not frame:IsVisible() then return end
     if InCombatLockdown() and frame:IsProtected() then return end
-    frame:SetFrameStrata("HIGH")
+    if frame:GetFrameStrata() ~= "HIGH" then frame:SetFrameStrata("HIGH") end
     frame:Raise()
+    -- The native rank bars have their own HIGH strata and can lag behind a raised window.
+    if frame == ProfessionsFrame then FixProfessionRankBars(frame) end
     front = frame
 end
 
