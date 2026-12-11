@@ -1,9 +1,7 @@
 local _, addon = ...
 
--- Keep the map in Blizzard's layout so its maximize/restore logic can still find it.
--- Leave CharacterFrame unhooked: its tab lists use separate strata from the panel background.
+-- Leave WorldMapFrame and CharacterFrame unhooked: their panes have independent strata.
 local windows = {
-    WorldMapFrame = false,
     AuctionHouseFrame = "LEFT",
     AuctionFrame = "LEFT",
     ProfessionsFrame = "RIGHT",
@@ -17,7 +15,6 @@ local windows = {
 }
 
 local attached, waitingForHide = {}, {}
-local front
 local bagnonFrames
 
 local function KeepAboveParent(frame)
@@ -51,7 +48,6 @@ local function Raise(frame)
     frame:Raise()
     -- The native rank bars have their own HIGH strata and can lag behind a raised window.
     if frame == ProfessionsFrame then FixProfessionRankBars(frame) end
-    front = frame
 end
 
 local function Attach(frame, anchorSide)
@@ -134,10 +130,5 @@ addon.OnSettingsLoaded(function()
         if event == "GLOBAL_MOUSE_DOWN" then RaiseClickedWindow() else AttachWindows() end
     end)
 
-    -- A layout refresh can raise the managed map again even while working in another window.
-    hooksecurefunc("UpdateUIPanelPositions", function()
-        if front == WorldMapFrame then return end
-        Raise(front)
-    end)
     AttachWindows()
 end)
