@@ -1,6 +1,7 @@
 local _, addon = ...
 
 -- Keep the map in Blizzard's layout so its maximize/restore logic can still find it.
+-- Leave CharacterFrame unhooked: its tab lists use separate strata from the panel background.
 local windows = {
     WorldMapFrame = false,
     AuctionHouseFrame = "LEFT",
@@ -9,7 +10,6 @@ local windows = {
     TradeSkillFrame = "RIGHT",
     CraftFrame = "RIGHT",
     ContainerFrameCombinedBags = false,
-    CharacterFrame = "LEFT",
     SpellBookFrame = "LEFT",
     PlayerSpellsFrame = "LEFT",
     PlayerTalentFrame = "LEFT",
