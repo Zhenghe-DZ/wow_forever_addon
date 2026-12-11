@@ -17,10 +17,14 @@ local attributes = {
         enUS = { "intellect", "spirit", "critical strike chance", "critical strike rating", "critical strike", "hit rating", "haste rating" },
         zhCN = { "智力", "精神", "爆击几率", "暴击几率", "爆击等级", "暴击等级", "命中等级", "急速等级" },
         zhTW = { "智力", "精神", "致命一擊機率", "致命一擊等級", "命中等級", "加速等級" } },
-    { "8de8a1", deDE = { "Ausdauer", "Gesundheit", "Mana" },
-        enUS = { "stamina", "health", "mana" },
-        zhCN = { "耐力", "生命值", "法力值", "法力" },
-        zhTW = { "耐力", "生命值", "法力值", "法力" } },
+    { "8de8a1", deDE = { "Ausdauer", "Gesundheit", "Lebenspunkte", "Heilung" },
+        enUS = { "stamina", "health", "healing" },
+        zhCN = { "耐力", "生命值", "生命", "回血", "治疗" },
+        zhTW = { "耐力", "生命值", "生命", "回血", "治療" } },
+    { "86aaff", deDE = { "Mana", "Manaregeneration" },
+        enUS = { "mana", "mana regeneration" },
+        zhCN = { "法力值", "法力", "回蓝" },
+        zhTW = { "法力值", "法力", "回魔" } },
 }
 
 local locale = GetLocale()
@@ -32,6 +36,75 @@ local connectors = ({
 })[locale] or { "%f[%a]by%s+up%s+to%s+", "%f[%a]by%s+" }
 local number = "([+%-]?%d[%d.,]*%%?)"
 local isSecret = issecretvalue or function() return false end
+local effectFormats = ({
+    deDE = {
+        time = { "sekunden", "sekunde", "sek", "minuten", "minute", "min", "stunden", "stunde", "std" },
+        points = { "punkt%(e%)", "punkte?" }, ranges = { "bis", "–", "%-" },
+        cues = { "benutzen:", "ausrüsten:", "trefferchance:", "stellt", "wieder her", "gut genährt", "erhöht" },
+        chance = { "trefferchance", "chance", "wahrscheinlichkeit" }, chanceFrom = "von", food = "gut genährt", cooldown = "abklingzeit",
+        conjunction = "^%s+und%s+$",
+    },
+    zhCN = {
+        time = { "秒钟", "分钟", "小时", "秒", "分" }, points = { "点" }, ranges = { "至", "到", "～", "~", "–", "%-" },
+        cues = { "使用", "装备", "命中时", "击中时", "恢复", "进食", "进食充分", "提高", "增加", "几率" },
+        chance = { "触发几率", "几率", "概率" }, food = "进食充分", cooldown = "冷却",
+        conjunction = "^%s*和%s*$",
+    },
+    zhTW = {
+        time = { "秒鐘", "分鐘", "小時", "秒", "分" }, points = { "點" }, ranges = { "至", "到", "～", "~", "–", "%-" },
+        cues = { "使用", "裝備", "命中時", "擊中時", "恢復", "進食", "充分進食", "提高", "增加", "機率" },
+        chance = { "觸發機率", "機率", "機會" }, food = "充分進食", cooldown = "冷卻",
+        conjunction = "^%s*和%s*$",
+    },
+})[locale] or {
+    time = { "seconds", "second", "secs", "sec", "minutes", "minute", "mins", "min", "hours", "hour", "hrs", "hr" },
+    points = { "points?%s+of", "points?" }, ranges = { "to", "–", "%-" },
+    cues = { "use:", "equip:", "chance on hit:", "restores", "restoring", "well fed", "increases", "chance to" },
+    chance = { "chance on hit", "chance", "probability" }, chanceFrom = "of", food = "well fed", cooldown = "cooldown",
+    conjunction = "^%s+and%s+$",
+}
+
+local function Overlaps(spans, first, last)
+    for _, span in ipairs(spans) do
+        if first <= span.finish and last >= span.start then return true end
+    end
+    return false
+end
+
+local function AddSpan(spans, first, last, color)
+    if not Overlaps(spans, first, last) then
+        spans[#spans + 1] = { start = first, finish = last, color = color }
+    end
+end
+
+local function IsEffect(text)
+    for _, cue in ipairs(effectFormats.cues) do
+        if text:find(cue, 1, true) then return true end
+    end
+    return false
+end
+
+local function Lower(text)
+    return (text:gsub("[A-Z]", string.lower))
+end
+
+local function ReadTimes(text, spans, effect)
+    local times = {}
+    for _, unit in ipairs(effectFormats.time) do
+        local suffix = chinese and "" or "%f[^%a]"
+        local pattern = "()" .. number .. "%s*" .. unit .. suffix .. "%.?" .. "()"
+        for first, _, after in text:gmatch(pattern) do
+            if not Overlaps(times, first, after - 1) then
+                AddSpan(times, first, after - 1)
+                local rest = text:sub(after)
+                local cooldown = rest:match("^%s*" .. effectFormats.cooldown)
+                    or text:sub(1, first - 1):match(effectFormats.cooldown .. "%s*:?%s*$")
+                if effect and not cooldown then AddSpan(spans, first, after - 1, "|cffb4becf") end
+            end
+        end
+    end
+    return times
+end
 
 local function ReadColorRuns(text)
     local runs, pieces = {}, {}
@@ -58,39 +131,92 @@ local function ReadColorRuns(text)
     return table.concat(pieces), runs
 end
 
-local function FindValue(text, first, last, nextStart)
+local function FindValue(text, first, last, nextStart, times, effect)
     local before = text:sub(1, first - 1)
+    for _, unit in ipairs(effectFormats.points) do
+        local stripped, removed = before:gsub("%s*" .. unit .. "%s*$", "")
+        if removed > 0 then before = stripped; break end
+    end
     local start, value = before:match("()" .. number .. "%s*$")
-    if start and (value:match("^[+%-]") or not before:sub(1, start - 1):find("%S")) then
-        return start, value
+    if start and (effect or value:match("^[+%-]") or not before:sub(1, start - 1):find("%S")) then
+        local finish = start + #value - 1
+        if value:sub(1, 1) == "-" and before:sub(start - 1, start - 1):match("%d") then start = start + 1 end
+        for _, separator in ipairs(effectFormats.ranges) do
+            local rangeStart = before:sub(1, start - 1):match("()" .. number .. "%s*" .. separator .. "%s*$")
+            if rangeStart then start = rangeStart; break end
+        end
+        if not Overlaps(times, start, finish) then return start, finish end
     end
 
     local after = text:sub(last + 1, (nextStart or (#text + 1)) - 1)
     local sentenceEnd = after:find("[!?;\n]") or (#after + 1)
-    local period = after:find("%.%s")
-    if period then sentenceEnd = math.min(sentenceEnd, period) end
+    for period in after:gmatch("()%.%s") do
+        if not Overlaps(times, last + period, last + period) and not after:sub(1, period - 1):match("punkt%(e%)$") then
+            sentenceEnd = math.min(sentenceEnd, period)
+            break
+        end
+    end
     for _, mark in ipairs({ "。", "！", "？", "；" }) do
         local position = after:find(mark, 1, true)
         if position then sentenceEnd = math.min(sentenceEnd, position) end
     end
     after = after:sub(1, sentenceEnd - 1)
-    start, value = after:match("^%s*:?%s*()" .. number)
-    if not start then
-        for _, pattern in ipairs(connectors) do
-            start, value = after:match(pattern .. "()" .. number)
-            if start then break end
+    local function Accept(position, amount)
+        if not position then return end
+        amount = amount:gsub("[.,]+$", "")
+        local finish = position + #amount - 1
+        for _, separator in ipairs(effectFormats.ranges) do
+            local second, secondAmount = after:sub(finish + 1):match("^%s*" .. separator .. "%s*()" .. number)
+            if second then finish = finish + second + #secondAmount:gsub("[.,]+$", "") - 1; break end
+        end
+        if not Overlaps(times, last + position, last + finish) then return last + position, last + finish end
+    end
+    start, value = Accept(after:match("^%s*:?%s*()" .. number))
+    if start then return start, value end
+    for _, pattern in ipairs(connectors) do
+        for position, amount in after:gmatch(pattern .. "()" .. number) do
+            start, value = Accept(position, amount)
+            if start then return start, value end
         end
     end
-    if start then return last + start, value end
+end
+
+local function ReadEffectKeywords(text, matches, spans)
+    local foodStart, foodEnd = text:find(effectFormats.food, 1, true)
+    if foodStart then AddSpan(spans, foodStart, foodEnd, "|cff8de8a1") end
+    for _, keyword in ipairs(effectFormats.chance) do
+        local pattern = chinese and keyword or ("%f[%a]" .. keyword .. "%f[^%a]")
+        for first, last in text:gmatch("()" .. pattern .. "()") do
+            if not Overlaps(matches, first, last - 1) and not Overlaps(spans, first, last - 1) then
+                local color = "|cffffafda"
+                AddSpan(spans, first, last - 1, color)
+                local before = text:sub(1, first - 1)
+                local position, value = before:match("()(%d[%d.,]*%s*%%)%s*$")
+                if chinese and not position then position, value = before:match("()(%d[%d.,]*%s*%%)的%s*$") end
+                if position then
+                    AddSpan(spans, position, position + #value - 1, color)
+                else
+                    local tail = text:sub(last)
+                    position, value = tail:match("^%s*:?%s*()(%d[%d.,]*%s*%%)")
+                    if not position and effectFormats.chanceFrom then
+                        position, value = tail:match("^%s+" .. effectFormats.chanceFrom .. "%s+()(%d[%d.,]*%s*%%)")
+                    end
+                    if position then AddSpan(spans, last + position - 1, last + position + #value - 2, color) end
+                end
+            end
+        end
+    end
 end
 
 local function Highlight(text)
     local plain, runs = ReadColorRuns(text)
     if not plain then return end
-    local lower, matches, spans = plain:lower(), {}, {}
+    local lower, matches, spans = Lower(plain), {}, {}
+    local effect = IsEffect(lower)
+    local times = ReadTimes(lower, spans, effect)
     for _, group in ipairs(attributes) do
         for _, term in ipairs(group[locale] or group.enUS) do
-            local offset, keyword = 1, term:lower()
+            local offset, keyword = 1, Lower(term)
             while true do
                 local first, last = lower:find(keyword, offset, true)
                 if not first then break end
@@ -107,19 +233,28 @@ local function Highlight(text)
         return a.start < b.start
     end)
 
-    local index, usedValues = 1, {}
+    if effect then ReadEffectKeywords(lower, matches, spans) end
+
+    local index, previous, previousValue = 1, nil, nil
     while index <= #matches do
         local match = matches[index]
         index = index + 1
         while matches[index] and matches[index].start <= match.finish do index = index + 1 end
         local nextMatch = matches[index]
-        local position, value = FindValue(lower, match.start, match.finish, nextMatch and nextMatch.start)
-        if position and not usedValues[position] then
-            value = value:gsub("[.,]+$", "")
-            usedValues[position] = true
-            spans[#spans + 1] = match
-            spans[#spans + 1] = { start = position, finish = position + #value - 1, color = match.color }
+        local limit = nextMatch and nextMatch.start
+        if limit and lower:sub(match.finish + 1, limit - 1):match(effectFormats.conjunction) then
+            limit = matches[index + 1] and matches[index + 1].start
         end
+        local first, last = FindValue(lower, match.start, match.finish, limit, times, effect)
+        if first and not Overlaps(spans, first, last) then
+            AddSpan(spans, match.start, match.finish, match.color)
+            AddSpan(spans, first, last, match.color)
+        elseif first and effect then
+            AddSpan(spans, match.start, match.finish, match.color)
+        elseif previousValue and lower:sub(previous.finish + 1, match.start - 1):match(effectFormats.conjunction) then
+            AddSpan(spans, match.start, match.finish, match.color)
+        end
+        previous, previousValue = match, first
     end
     if #spans == 0 then return end
     table.sort(spans, function(a, b) return a.start < b.start end)
@@ -147,7 +282,8 @@ end
 local function ColorLine(line)
     if not line then return end
     local text = line:GetText()
-    if isSecret(text) or type(text) ~= "string" or not text:find("%d") then return end
+    if isSecret(text) or type(text) ~= "string" then return end
+    if not text:find("%d") and not IsEffect(Lower(text)) then return end
     local colored = Highlight(text)
     if colored and colored ~= text then line:SetText(colored) end
 end
