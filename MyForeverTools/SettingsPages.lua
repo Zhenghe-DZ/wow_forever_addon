@@ -10,6 +10,7 @@ local translations = {
         pins = "Hide detached Questie map icons in the middle of the screen",
         font = "Fix Chinese text in DungeonsForever",
         independentWindows = "Keep common windows open and raise them on click",
+        tooltipStats = "Highlight attributes and values in item tooltips",
         alerts = "Alerts", dragonslayer = "Rallying Cry of the Dragonslayer",
         dragonslayerVolume = "Alert volume", previewAlert = "Preview",
         dragonslayerHelp = "Alerts you for up to 30 seconds when you get the buff in a capital city.",
@@ -23,6 +24,7 @@ local translations = {
         pins = "Verirrte Questie-Kartensymbole in der Bildschirmmitte ausblenden",
         font = "Chinesische Schrift in DungeonsForever korrigieren",
         independentWindows = "Häufige Fenster offen lassen und per Klick hervorheben",
+        tooltipStats = "Attribute und Werte in Gegenstands-Tooltips hervorheben",
         alerts = "Hinweise", dragonslayer = "Schlachtruf der Drachentöter",
         dragonslayerVolume = "Lautstärke des Warntons", previewAlert = "Probehören",
         dragonslayerHelp = "Wenn du den Buff in einer Hauptstadt erhältst, ertönt der Warnton bis zu 30 Sekunden.",
@@ -36,6 +38,7 @@ local translations = {
         pins = "隐藏残留在屏幕中央的 Questie 地图图标",
         font = "修复无限副本手册的中文字体",
         independentWindows = "常用窗口独立显示，点击置顶",
+        tooltipStats = "高亮物品提示中的属性和数值",
         alerts = "提示", dragonslayer = "奥尼克西亚龙头 Buff",
         dragonslayerVolume = "提示音量", previewAlert = "试听",
         dragonslayerHelp = "在主城获得增益时弹窗，提示音最多重复播放 30 秒。",
@@ -108,6 +111,7 @@ RegisterFeaturePage(L.quests, {
 RegisterFeaturePage(L.interface, {
     { "handbookFont", L.font },
     { "independentWindows", L.independentWindows, defaultOff = true },
+    { "tooltipStats", L.tooltipStats },
 })
 
 if addon.UpdateDragonslayerAlert then
