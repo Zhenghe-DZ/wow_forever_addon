@@ -38,29 +38,29 @@ local number = "([+%-]?%d[%d.,]*%%?)"
 local isSecret = issecretvalue or function() return false end
 local effectFormats = ({
     deDE = {
-        time = { "sekunden", "sekunde", "sek", "minuten", "minute", "min", "stunden", "stunde", "std" },
+        time = { "sekunden", "sekunde", "sek", "s", "minuten", "minute", "min", "stunden", "stunde", "std" },
         points = { "punkt%(e%)", "punkte?" }, ranges = { "bis", "–", "%-" },
-        cues = { "benutzen:", "ausrüsten:", "trefferchance:", "stellt", "wieder her", "gut genährt", "erhöht" },
-        chance = { "trefferchance", "chance", "wahrscheinlichkeit" }, chanceFrom = "von", food = "gut genährt", cooldown = "abklingzeit",
+        cues = { "benutzen:", "anlegen:", "ausrüsten:", "trefferchance:", "stellt", "wieder her", "gut genährt", "erhöht" },
+        chance = { "procchance", "trefferchance", "chance", "wahrscheinlichkeit" }, chanceFrom = "von", food = "gut genährt", cooldown = { "abklingzeit" },
         conjunction = "^%s+und%s+$",
     },
     zhCN = {
         time = { "秒钟", "分钟", "小时", "秒", "分" }, points = { "点" }, ranges = { "至", "到", "～", "~", "–", "%-" },
         cues = { "使用", "装备", "命中时", "击中时", "恢复", "进食", "进食充分", "提高", "增加", "几率" },
-        chance = { "触发几率", "几率", "概率" }, food = "进食充分", cooldown = "冷却",
+        chance = { "触发几率", "几率", "概率" }, food = "进食充分", cooldown = { "内置冷却时间", "内置冷却", "冷却时间", "冷却" },
         conjunction = "^%s*和%s*$",
     },
     zhTW = {
         time = { "秒鐘", "分鐘", "小時", "秒", "分" }, points = { "點" }, ranges = { "至", "到", "～", "~", "–", "%-" },
         cues = { "使用", "裝備", "命中時", "擊中時", "恢復", "進食", "充分進食", "提高", "增加", "機率" },
-        chance = { "觸發機率", "機率", "機會" }, food = "充分進食", cooldown = "冷卻",
+        chance = { "觸發機率", "機率", "機會" }, food = "充分進食", cooldown = { "內置冷卻時間", "內置冷卻", "冷卻時間", "冷卻" },
         conjunction = "^%s*和%s*$",
     },
 })[locale] or {
-    time = { "seconds", "second", "secs", "sec", "minutes", "minute", "mins", "min", "hours", "hour", "hrs", "hr" },
+    time = { "seconds", "second", "secs", "sec", "s", "minutes", "minute", "mins", "min", "hours", "hour", "hrs", "hr" },
     points = { "points?%s+of", "points?" }, ranges = { "to", "–", "%-" },
     cues = { "use:", "equip:", "chance on hit:", "restores", "restoring", "well fed", "increases", "chance to" },
-    chance = { "chance on hit", "chance", "probability" }, chanceFrom = "of", food = "well fed", cooldown = "cooldown",
+    chance = { "proc chance", "chance on hit", "chance", "probability" }, chanceFrom = "of", food = "well fed", cooldown = { "internal cooldown", "cooldown" },
     conjunction = "^%s+and%s+$",
 }
 
@@ -88,6 +88,19 @@ local function Lower(text)
     return (text:gsub("[A-Z]", string.lower))
 end
 
+local function FindCooldownLabel(text, first, after)
+    local left = text:sub(1, first - 1)
+    local right = text:sub(after)
+    for _, label in ipairs(effectFormats.cooldown) do
+        local _, finish = right:find("^%s*" .. label)
+        if finish then return after + finish - #label, after + finish - 1 end
+
+        local position = left:match("()" .. label .. "%s*:?%s*$")
+        if chinese and not position then position = left:match("()" .. label .. "%s*：%s*$") end
+        if position then return position, position + #label - 1 end
+    end
+end
+
 local function ReadTimes(text, spans, effect)
     local times = {}
     for _, unit in ipairs(effectFormats.time) do
@@ -96,10 +109,14 @@ local function ReadTimes(text, spans, effect)
         for first, _, after in text:gmatch(pattern) do
             if not Overlaps(times, first, after - 1) then
                 AddSpan(times, first, after - 1)
-                local rest = text:sub(after)
-                local cooldown = rest:match("^%s*" .. effectFormats.cooldown)
-                    or text:sub(1, first - 1):match(effectFormats.cooldown .. "%s*:?%s*$")
-                if effect and not cooldown then AddSpan(spans, first, after - 1, "|cffb4becf") end
+                local labelStart, labelEnd = FindCooldownLabel(text, first, after)
+                if labelStart then
+                    local cooldownColor = "|cffffc895"
+                    AddSpan(spans, first, after - 1, cooldownColor)
+                    AddSpan(spans, labelStart, labelEnd, cooldownColor)
+                elseif effect then
+                    AddSpan(spans, first, after - 1, "|cffb4becf")
+                end
             end
         end
     end
