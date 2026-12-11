@@ -38,26 +38,26 @@ local number = "([+%-]?%d[%d.,]*%%?)"
 local isSecret = issecretvalue or function() return false end
 local effectFormats = ({
     deDE = {
-        time = { "sekunden", "sekunde", "sek", "s", "minuten", "minute", "min", "stunden", "stunde", "std" },
+        time = { "millisekunden", "millisekunde", "ms", "sekunden", "sekunde", "sek", "s", "minuten", "minute", "min", "m", "stunden", "stunde", "std" },
         points = { "punkt%(e%)", "punkte?" }, ranges = { "bis", "–", "%-" },
         cues = { "benutzen:", "anlegen:", "ausrüsten:", "trefferchance:", "stellt", "wieder her", "gut genährt", "erhöht" },
         chance = { "procchance", "trefferchance", "chance", "wahrscheinlichkeit" }, chanceFrom = "von", food = "gut genährt", cooldown = { "abklingzeit" },
         conjunction = "^%s+und%s+$",
     },
     zhCN = {
-        time = { "秒钟", "分钟", "小时", "秒", "分" }, points = { "点" }, ranges = { "至", "到", "～", "~", "–", "%-" },
+        time = { "毫秒", "秒钟", "分钟", "小时", "秒", "分" }, points = { "点" }, ranges = { "至", "到", "～", "~", "–", "%-" },
         cues = { "使用", "装备", "命中时", "击中时", "恢复", "进食", "进食充分", "提高", "增加", "几率" },
         chance = { "触发几率", "几率", "概率" }, food = "进食充分", cooldown = { "内置冷却时间", "内置冷却", "冷却时间", "冷却" },
         conjunction = "^%s*和%s*$",
     },
     zhTW = {
-        time = { "秒鐘", "分鐘", "小時", "秒", "分" }, points = { "點" }, ranges = { "至", "到", "～", "~", "–", "%-" },
+        time = { "毫秒", "秒鐘", "分鐘", "小時", "秒", "分" }, points = { "點" }, ranges = { "至", "到", "～", "~", "–", "%-" },
         cues = { "使用", "裝備", "命中時", "擊中時", "恢復", "進食", "充分進食", "提高", "增加", "機率" },
         chance = { "觸發機率", "機率", "機會" }, food = "充分進食", cooldown = { "內置冷卻時間", "內置冷卻", "冷卻時間", "冷卻" },
         conjunction = "^%s*和%s*$",
     },
 })[locale] or {
-    time = { "seconds", "second", "secs", "sec", "s", "minutes", "minute", "mins", "min", "hours", "hour", "hrs", "hr" },
+    time = { "milliseconds", "millisecond", "ms", "seconds", "second", "secs", "sec", "s", "minutes", "minute", "mins", "min", "m", "hours", "hour", "hrs", "hr" },
     points = { "points?%s+of", "points?" }, ranges = { "to", "–", "%-" },
     cues = { "use:", "equip:", "chance on hit:", "restores", "restoring", "well fed", "increases", "chance to" },
     chance = { "proc chance", "chance on hit", "chance", "probability" }, chanceFrom = "of", food = "well fed", cooldown = { "internal cooldown", "cooldown" },
@@ -102,25 +102,26 @@ local function FindCooldownLabel(text, first, after)
 end
 
 local function ReadTimes(text, spans, effect)
-    local times = {}
+    local times, hasCooldown = {}, false
     for _, unit in ipairs(effectFormats.time) do
         local suffix = chinese and "" or "%f[^%a]"
         local pattern = "()" .. number .. "%s*" .. unit .. suffix .. "%.?" .. "()"
         for first, _, after in text:gmatch(pattern) do
-            if not Overlaps(times, first, after - 1) then
+            local labelStart, labelEnd = FindCooldownLabel(text, first, after)
+            if (unit ~= "m" or labelStart) and not Overlaps(times, first, after - 1) then
                 AddSpan(times, first, after - 1)
-                local labelStart, labelEnd = FindCooldownLabel(text, first, after)
                 if labelStart then
                     local cooldownColor = "|cffffc895"
                     AddSpan(spans, first, after - 1, cooldownColor)
                     AddSpan(spans, labelStart, labelEnd, cooldownColor)
+                    hasCooldown = true
                 elseif effect then
                     AddSpan(spans, first, after - 1, "|cffb4becf")
                 end
             end
         end
     end
-    return times
+    return times, hasCooldown
 end
 
 local function ReadColorRuns(text)
@@ -199,6 +200,7 @@ local function FindValue(text, first, last, nextStart, times, effect)
 end
 
 local function ReadEffectKeywords(text, matches, spans)
+    local hasChance = false
     local foodStart, foodEnd = text:find(effectFormats.food, 1, true)
     if foodStart then AddSpan(spans, foodStart, foodEnd, "|cff8de8a1") end
     for _, keyword in ipairs(effectFormats.chance) do
@@ -210,19 +212,22 @@ local function ReadEffectKeywords(text, matches, spans)
                 local before = text:sub(1, first - 1)
                 local position, value = before:match("()(%d[%d.,]*%s*%%)%s*$")
                 if chinese and not position then position, value = before:match("()(%d[%d.,]*%s*%%)的%s*$") end
-                if position then
-                    AddSpan(spans, position, position + #value - 1, color)
-                else
+                if not position then
                     local tail = text:sub(last)
                     position, value = tail:match("^%s*:?%s*()(%d[%d.,]*%s*%%)")
                     if not position and effectFormats.chanceFrom then
                         position, value = tail:match("^%s+" .. effectFormats.chanceFrom .. "%s+()(%d[%d.,]*%s*%%)")
                     end
-                    if position then AddSpan(spans, last + position - 1, last + position + #value - 2, color) end
+                    if position then position = last + position - 1 end
+                end
+                if position then
+                    AddSpan(spans, position, position + #value - 1, color)
+                    hasChance = true
                 end
             end
         end
     end
+    return hasChance
 end
 
 local function Highlight(text)
@@ -230,7 +235,7 @@ local function Highlight(text)
     if not plain then return end
     local lower, matches, spans = Lower(plain), {}, {}
     local effect = IsEffect(lower)
-    local times = ReadTimes(lower, spans, effect)
+    local times, hasCooldown = ReadTimes(lower, spans, effect)
     for _, group in ipairs(attributes) do
         for _, term in ipairs(group[locale] or group.enUS) do
             local offset, keyword = 1, Lower(term)
@@ -250,7 +255,7 @@ local function Highlight(text)
         return a.start < b.start
     end)
 
-    if effect then ReadEffectKeywords(lower, matches, spans) end
+    local hasChance = effect and ReadEffectKeywords(lower, matches, spans)
 
     local index, previous, previousValue = 1, nil, nil
     while index <= #matches do
@@ -293,44 +298,108 @@ local function Highlight(text)
             position = finish + 1
         end
     end
-    return table.concat(result)
+    return table.concat(result), hasChance, hasCooldown
 end
+
+local procText = ({
+    deDE = { chance = "Procchance", cooldown = "Interne Abklingzeit", seconds = " Sek.", milliseconds = " ms",
+        orc = " (gegen Orcs ×2)", dwarf = " (gegen Zwerge ×3)" },
+    zhCN = { chance = "触发几率", cooldown = "内置冷却", seconds = "秒", milliseconds = "毫秒",
+        orc = "（对兽人 ×2）", dwarf = "（对矮人 ×3）" },
+    zhTW = { chance = "觸發機率", cooldown = "內置冷卻", seconds = "秒", milliseconds = "毫秒",
+        orc = "（對獸人 ×2）", dwarf = "（對矮人 ×3）" },
+})[locale] or { chance = "Proc chance", cooldown = "Internal cooldown", seconds = " sec", milliseconds = " ms",
+    orc = " (vs. Orcs ×2)", dwarf = " (vs. Dwarves ×3)" }
+
+local procSource = "Wowhead (WoW Forever)"
+local itemTooltips = {
+    GameTooltip = true, ItemRefTooltip = true, ShoppingTooltip1 = true, ShoppingTooltip2 = true,
+    ItemRefShoppingTooltip1 = true, ItemRefShoppingTooltip2 = true,
+}
 
 local function ColorLine(line)
     if not line then return end
     local text = line:GetText()
     if isSecret(text) or type(text) ~= "string" then return end
+    if text:find(procSource, 1, true) then return nil, nil, true end
     if not text:find("%d") and not IsEffect(Lower(text)) then return end
-    local colored = Highlight(text)
+    local colored, hasChance, hasCooldown = Highlight(text)
     if colored and colored ~= text then line:SetText(colored) end
+    return hasChance, hasCooldown
 end
 
-local function ColorTooltip(tooltip)
+local function AddProcDetails(tooltip, proc, hasChance, hasCooldown)
+    local fields = {}
+    if proc.chance and not hasChance then
+        fields[#fields + 1] = "|cffffafda" .. procText.chance .. " " .. proc.chance .. "%|r"
+            .. (procText[proc.condition] or "")
+    end
+    if proc.cooldownMs and not hasCooldown then
+        local seconds = proc.cooldownMs % 1000 == 0
+        local duration = seconds and (proc.cooldownMs / 1000 .. procText.seconds) or (proc.cooldownMs .. procText.milliseconds)
+        fields[#fields + 1] = "|cffffc895" .. procText.cooldown .. " " .. duration .. "|r"
+    end
+    if #fields == 0 then return end
+    tooltip:AddLine(table.concat(fields, "  ·  ") .. "  |cffb4becf[" .. procSource .. "]|r", 1, 1, 1, true)
+    if tooltip:IsShown() then tooltip:Show() end
+end
+
+local function ColorTooltip(tooltip, itemID)
     if not tooltip or tooltip:IsForbidden() or not tooltip.NumLines then return end
     local name = tooltip:GetName()
+    local proc = itemTooltips[name] and addon.TooltipProcData[itemID]
+    local hasChance, hasCooldown, hasSource
     for index = 2, tooltip:NumLines() do
         local left = tooltip.GetLeftLine and tooltip:GetLeftLine(index)
         local right = tooltip.GetRightLine and tooltip:GetRightLine(index)
-        ColorLine(left or (name and _G[name .. "TextLeft" .. index]))
-        ColorLine(right or (name and _G[name .. "TextRight" .. index]))
+        local leftChance, leftCooldown, leftSource = ColorLine(left or (name and _G[name .. "TextLeft" .. index]))
+        local rightChance, rightCooldown, rightSource = ColorLine(right or (name and _G[name .. "TextRight" .. index]))
+        hasChance = hasChance or leftChance or rightChance
+        hasCooldown = hasCooldown or leftCooldown or rightCooldown
+        hasSource = hasSource or leftSource or rightSource
+    end
+    if proc and not hasSource then
+        AddProcDetails(tooltip, proc, hasChance, hasCooldown)
     end
 end
 
-local function ColorItemLink(tooltip, link)
+local function GetLinkItemID(link)
     if isSecret(link) or type(link) ~= "string" then return end
-    if link:match("^item:") or link:find("|Hitem:", 1, true) then
-        ColorTooltip(tooltip)
+    return tonumber(link:match("^item:(%d+)") or link:match("|Hitem:(%d+)"))
+end
+
+local function ColorItemLink(tooltip, link)
+    local itemID = GetLinkItemID(link)
+    if itemID then ColorTooltip(tooltip, itemID) end
+end
+
+local function ColorDisplayedItem(tooltip)
+    if tooltip:IsForbidden() then return end
+    local link
+    if tooltip.GetItem then
+        local _
+        _, link = tooltip:GetItem()
     end
+    ColorTooltip(tooltip, GetLinkItemID(link))
+end
+
+local function ColorItemData(tooltip, data)
+    local itemID = data and data.id
+    if isSecret(itemID) or type(itemID) ~= "number" then
+        ColorDisplayedItem(tooltip)
+        return
+    end
+    ColorTooltip(tooltip, itemID)
 end
 
 local function HookItemTooltips()
     local itemMethods = { "SetBagItem", "SetInventoryItem", "SetAuctionItem", "SetAuctionSellItem", "SetItemKey", "SetItemByID" }
-    for _, name in ipairs({ "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2" }) do
+    for name in pairs(itemTooltips) do
         local tooltip = _G[name]
         if tooltip and not tooltip:IsForbidden() then
             if tooltip.SetHyperlink then hooksecurefunc(tooltip, "SetHyperlink", ColorItemLink) end
             for _, method in ipairs(itemMethods) do
-                if tooltip[method] then hooksecurefunc(tooltip, method, ColorTooltip) end
+                if tooltip[method] then hooksecurefunc(tooltip, method, ColorDisplayedItem) end
             end
         end
     end
@@ -340,8 +409,10 @@ addon.OnSettingsLoaded(function()
     if not addon.FeatureEnabled("tooltipStats") then return end
     local types = Enum and Enum.TooltipDataType
     if TooltipDataProcessor and types and types.Item then
-        TooltipDataProcessor.AddTooltipPostCall(types.Item, ColorTooltip)
-        if types.RecipeRankInfo then TooltipDataProcessor.AddTooltipPostCall(types.RecipeRankInfo, ColorTooltip) end
+        TooltipDataProcessor.AddTooltipPostCall(types.Item, ColorItemData)
+        if types.RecipeRankInfo then
+            TooltipDataProcessor.AddTooltipPostCall(types.RecipeRankInfo, function(tooltip) ColorTooltip(tooltip) end)
+        end
     end
     HookItemTooltips()
 

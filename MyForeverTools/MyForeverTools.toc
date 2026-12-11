@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: MyForeverTools
 ## Notes: Personal tools for WoW Forever
-## Version: 0.10.19
+## Version: 0.10.20
 ## OptionalDeps: DungeonsForever, Questie, Auctionator, SkillUpForever
 ## SavedVariables: MyForeverToolsDB
 ## SavedVariablesPerCharacter: MyForeverToolsSwimDB
@@ -18,6 +18,7 @@ Modules\SwimGearOptions.lua
 Modules\BackpackFreeSlots.lua
 Modules\DragonslayerAlert.lua
 Modules\IndependentWindows.lua
+Modules\TooltipProcData.lua
 Modules\TooltipStats.lua
 SettingsPages.lua
 Modules\AuctionPriceOptions.lua
