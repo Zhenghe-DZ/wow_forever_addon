@@ -289,20 +289,44 @@ local function ColorLine(line)
 end
 
 local function ColorTooltip(tooltip)
-    if not tooltip or tooltip:IsForbidden() or not tooltip.GetLeftLine then return end
+    if not tooltip or tooltip:IsForbidden() or not tooltip.NumLines then return end
+    local name = tooltip:GetName()
     for index = 2, tooltip:NumLines() do
-        ColorLine(tooltip:GetLeftLine(index))
-        if tooltip.GetRightLine then ColorLine(tooltip:GetRightLine(index)) end
+        local left = tooltip.GetLeftLine and tooltip:GetLeftLine(index)
+        local right = tooltip.GetRightLine and tooltip:GetRightLine(index)
+        ColorLine(left or (name and _G[name .. "TextLeft" .. index]))
+        ColorLine(right or (name and _G[name .. "TextRight" .. index]))
+    end
+end
+
+local function ColorItemLink(tooltip, link)
+    if isSecret(link) or type(link) ~= "string" then return end
+    if link:match("^item:") or link:find("|Hitem:", 1, true) then
+        ColorTooltip(tooltip)
+    end
+end
+
+local function HookItemTooltips()
+    local itemMethods = { "SetBagItem", "SetInventoryItem", "SetAuctionItem", "SetAuctionSellItem", "SetItemKey", "SetItemByID" }
+    for _, name in ipairs({ "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2" }) do
+        local tooltip = _G[name]
+        if tooltip and not tooltip:IsForbidden() then
+            if tooltip.SetHyperlink then hooksecurefunc(tooltip, "SetHyperlink", ColorItemLink) end
+            for _, method in ipairs(itemMethods) do
+                if tooltip[method] then hooksecurefunc(tooltip, method, ColorTooltip) end
+            end
+        end
     end
 end
 
 addon.OnSettingsLoaded(function()
     if not addon.FeatureEnabled("tooltipStats") then return end
     local types = Enum and Enum.TooltipDataType
-    if TooltipDataProcessor and types then
+    if TooltipDataProcessor and types and types.Item then
         TooltipDataProcessor.AddTooltipPostCall(types.Item, ColorTooltip)
         if types.RecipeRankInfo then TooltipDataProcessor.AddTooltipPostCall(types.RecipeRankInfo, ColorTooltip) end
     end
+    HookItemTooltips()
 
     -- Recipe rows can add their effects after the primary tooltip data has been processed.
     if EventRegistry then
