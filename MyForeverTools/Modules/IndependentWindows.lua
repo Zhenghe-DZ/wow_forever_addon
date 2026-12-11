@@ -8,10 +8,17 @@ local windows = {
     ProfessionsFrame = "RIGHT",
     TradeSkillFrame = "RIGHT",
     CraftFrame = "RIGHT",
+    ContainerFrameCombinedBags = false,
+    CharacterFrame = "LEFT",
+    SpellBookFrame = "LEFT",
+    PlayerSpellsFrame = "LEFT",
+    PlayerTalentFrame = "LEFT",
+    ClassTalentFrame = "LEFT",
 }
 
 local attached, waitingForHide = {}, {}
 local front
+local bagnonFrames
 
 local function KeepAboveParent(frame)
     if not frame then return end
@@ -47,8 +54,7 @@ local function Raise(frame)
     front = frame
 end
 
-local function Attach(name, anchorSide)
-    local frame = _G[name]
+local function Attach(frame, anchorSide)
     if not frame or attached[frame] or InCombatLockdown() then return end
 
     -- Let the native manager finish closing any window it already owns before detaching it.
@@ -57,7 +63,7 @@ local function Attach(name, anchorSide)
             waitingForHide[frame] = true
             frame:HookScript("OnHide", function()
                 if not attached[frame] then
-                    C_Timer.After(0, function() Attach(name, anchorSide) end)
+                    C_Timer.After(0, function() Attach(frame, anchorSide) end)
                 end
             end)
         end
@@ -65,6 +71,7 @@ local function Attach(name, anchorSide)
     end
 
     if anchorSide then
+        local name = frame:GetName()
         SetUIPanelAttribute(frame, "area", nil)
         if not frame:GetPoint() then
             local point = "TOP" .. anchorSide
@@ -78,8 +85,28 @@ local function Attach(name, anchorSide)
     if frame:IsVisible() then Raise(frame) end
 end
 
+local function AttachBagnonInventory(frames)
+    local inventory = frames:Get("inventory")
+    if inventory and inventory[0] then Attach(inventory) end
+end
+
 local function AttachWindows()
-    for name, anchorSide in pairs(windows) do Attach(name, anchorSide) end
+    for name, anchorSide in pairs(windows) do Attach(_G[name], anchorSide) end
+    for index = 1, (NUM_CONTAINER_FRAMES or 0) do
+        Attach(_G["ContainerFrame" .. index])
+    end
+
+    -- Bagnon creates its inventory lazily on the first open.
+    local frames = Bagnon and Bagnon.Frames
+    if frames and frames.Get and frames.New then
+        if bagnonFrames ~= frames then
+            bagnonFrames = frames
+            hooksecurefunc(frames, "New", function(self, id)
+                if id == "inventory" then AttachBagnonInventory(self) end
+            end)
+        end
+        AttachBagnonInventory(frames)
+    end
 end
 
 local GetMouseFoci = GetMouseFoci
