@@ -316,10 +316,14 @@ local function Highlight(text)
 end
 
 local procText = ({
-    deDE = { chance = "Procchance", cooldown = "Interne Abklingzeit", seconds = " Sek.", milliseconds = " ms" },
-    zhCN = { chance = "触发几率", cooldown = "内置冷却", seconds = "秒", milliseconds = "毫秒" },
-    zhTW = { chance = "觸發機率", cooldown = "內置冷卻", seconds = "秒", milliseconds = "毫秒" },
-})[locale] or { chance = "Proc chance", cooldown = "Internal cooldown", seconds = " sec", milliseconds = " ms" }
+    deDE = { chance = "Procchance", cooldown = "Interne Abklingzeit", seconds = " Sek.", milliseconds = " ms",
+        rate = "≈%s Auslösungen/Min. (PPM)", nativeRate = { "%d%s+auslösungen%s+pro%s+minute", "%d%s+procs?%s+pro%s+minute" } },
+    zhCN = { chance = "触发几率", cooldown = "内置冷却", seconds = "秒", milliseconds = "毫秒",
+        rate = "≈%s 次/分钟（PPM）", nativeRate = { "每分钟触发%s*%d", "%d%s*次/分钟" } },
+    zhTW = { chance = "觸發機率", cooldown = "內置冷卻", seconds = "秒", milliseconds = "毫秒",
+        rate = "≈%s 次/分鐘（PPM）", nativeRate = { "每分鐘觸發%s*%d", "%d%s*次/分鐘" } },
+})[locale] or { chance = "Proc chance", cooldown = "Internal cooldown", seconds = " sec", milliseconds = " ms",
+    rate = "≈%s procs/min (PPM)", nativeRate = { "%d%s+procs?%s+per%s+minute", "%d%s+procs?/min" } }
 
 local procSources = {
     client = "WoW Forever DB2",
@@ -332,15 +336,28 @@ local itemTooltips = {
     ItemRefShoppingTooltip1 = true, ItemRefShoppingTooltip2 = true,
 }
 
-local function ColorLine(line, source)
+local function HasProcRate(text)
+    if text:find("[" .. procSources.logs .. "]", 1, true) then return true end
+    local plain = ReadColorRuns(text)
+    if not plain then return false end
+    local lower = Lower(plain)
+    if lower:find("%d%s*ppm%f[^%a]") or lower:find("%f[%a]ppm%s*[:=]?%s*%d") then return true end
+    for _, pattern in ipairs(procText.nativeRate) do
+        if lower:find(pattern) then return true end
+    end
+    return false
+end
+
+local function ColorLine(line, source, checkRate)
     if not line then return end
     local text = line:GetText()
     if isSecret(text) or type(text) ~= "string" then return end
-    if source and text:find("[" .. source .. "]", 1, true) then return nil, nil, true end
-    if not text:find("%d") and not IsEffect(Lower(text)) then return end
+    local hasRate = checkRate and HasProcRate(text)
+    if source and text:find("[" .. source .. "]", 1, true) then return nil, nil, true, hasRate end
+    if not text:find("%d") and not IsEffect(Lower(text)) then return nil, nil, nil, hasRate end
     local colored, hasChance, hasCooldown = Highlight(text)
     if colored and colored ~= text then line:SetText(colored) end
-    return hasChance, hasCooldown
+    return hasChance, hasCooldown, nil, hasRate
 end
 
 local function AddProcDetails(tooltip, proc, source, hasChance, hasCooldown)
@@ -356,27 +373,40 @@ local function AddProcDetails(tooltip, proc, source, hasChance, hasCooldown)
     end
     if #fields == 0 then return end
     tooltip:AddLine(table.concat(fields, "  ·  ") .. "  |cffb4becf[" .. source .. "]|r", 1, 1, 1, true)
-    if tooltip:IsShown() then tooltip:Show() end
+    return true
 end
 
 local function ColorTooltip(tooltip, itemID)
     if not tooltip or tooltip:IsForbidden() or not tooltip.NumLines then return end
     local name = tooltip:GetName()
     local proc = itemTooltips[name] and addon.TooltipProcData[itemID]
+    local rate = itemTooltips[name] and addon.TooltipProcRates[itemID]
     local source = proc and procSources[proc.source or "client"]
-    local hasChance, hasCooldown, hasSource
+    local hasChance, hasCooldown, hasSource, hasRate
     for index = 2, tooltip:NumLines() do
         local left = tooltip.GetLeftLine and tooltip:GetLeftLine(index)
         local right = tooltip.GetRightLine and tooltip:GetRightLine(index)
-        local leftChance, leftCooldown, leftSource = ColorLine(left or (name and _G[name .. "TextLeft" .. index]), source)
-        local rightChance, rightCooldown, rightSource = ColorLine(right or (name and _G[name .. "TextRight" .. index]), source)
+        local leftChance, leftCooldown, leftSource, leftRate =
+            ColorLine(left or (name and _G[name .. "TextLeft" .. index]), source, rate and not hasRate)
+        local rightChance, rightCooldown, rightSource, rightRate =
+            ColorLine(right or (name and _G[name .. "TextRight" .. index]), source, rate and not hasRate and not leftRate)
         hasChance = hasChance or leftChance or rightChance
         hasCooldown = hasCooldown or leftCooldown or rightCooldown
         hasSource = hasSource or leftSource or rightSource
+        hasRate = hasRate or leftRate or rightRate
     end
+    local added
     if proc and not hasSource then
-        AddProcDetails(tooltip, proc, source, hasChance, hasCooldown)
+        added = AddProcDetails(tooltip, proc, source, hasChance, hasCooldown)
     end
+    if rate and not hasRate then
+        local value = tostring(rate)
+        if locale == "deDE" then value = value:gsub("%.", ",") end
+        local detail = procText.rate:format(value)
+        tooltip:AddLine("|cffffafda" .. detail .. "|r  |cffb4becf[" .. procSources.logs .. "]|r", 1, 1, 1, true)
+        added = true
+    end
+    if added and tooltip:IsShown() then tooltip:Show() end
 end
 
 local function GetLinkItemID(link)
