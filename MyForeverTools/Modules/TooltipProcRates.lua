@@ -3,7 +3,8 @@ local _, addon = ...
 -- WoW Forever rates fitted to combat logs, checked 2026-12-12.
 -- https://github.com/wowsims/forever/tree/82bf6533e16221e6f21d48943bfb9ce0f76f938d/docs/evidence
 -- The spell ID and evidence record are listed for each fit.
--- Entries carried over from Classic/TBC or marked unvalidated are omitted.
+-- Entries carried over from Classic/TBC are omitted. Estimates from logs are
+-- included where repeat measurements support the displayed rate.
 addon.TooltipProcRates = {
     [754] = 1, -- Shortsword of Vengeance, 13519, EV-0136
     [809] = 1, -- Bloodrazor, 17504, EV-0136
@@ -35,6 +36,7 @@ addon.TooltipProcRates = {
     [6953] = 2.2, -- Verigan's Fist, 1322218, EV-0136
     [7710] = 1.95, -- Loksey's Training Stick, 1293482, EV-0136
     [7717] = 1, -- Ravager, 9632, EV-0119
+    [7730] = 2, -- Cobalt Crusher, 18204, EV-0136 and issue #964 (December 1 recheck)
     [7753] = 0.9, -- Bloodspiller, 18200, EV-0136
     [7961] = 2, -- Phantom Blade, 9806, EV-0136
     [8006] = 3.55, -- The Ziggler, 13482, EV-0136
