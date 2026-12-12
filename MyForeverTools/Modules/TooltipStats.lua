@@ -42,18 +42,21 @@ local effectFormats = ({
         points = { "punkt%(e%)", "punkte?" }, ranges = { "bis", "–", "%-" },
         cues = { "benutzen:", "anlegen:", "ausrüsten:", "trefferchance:", "stellt", "wieder her", "gut genährt", "erhöht" },
         chance = { "procchance", "trefferchance", "chance", "wahrscheinlichkeit" }, chanceFrom = "von", food = "gut genährt", cooldown = { "abklingzeit" },
+        cooldownLimit = { "nur einmal alle%s*$", "höchstens einmal alle%s*$", "maximal einmal alle%s*$" },
         conjunction = "^%s+und%s+$",
     },
     zhCN = {
         time = { "毫秒", "秒钟", "分钟", "小时", "秒", "分" }, points = { "点" }, ranges = { "至", "到", "～", "~", "–", "%-" },
         cues = { "使用", "装备", "命中时", "击中时", "恢复", "进食", "进食充分", "提高", "增加", "几率" },
         chance = { "触发几率", "几率", "概率" }, food = "进食充分", cooldown = { "内置冷却时间", "内置冷却", "冷却时间", "冷却" },
+        cooldownLimit = { "每%s*$" }, cooldownLimitSuffix = { "最多触发一次", "只能触发一次" },
         conjunction = "^%s*和%s*$",
     },
     zhTW = {
         time = { "毫秒", "秒鐘", "分鐘", "小時", "秒", "分" }, points = { "點" }, ranges = { "至", "到", "～", "~", "–", "%-" },
         cues = { "使用", "裝備", "命中時", "擊中時", "恢復", "進食", "充分進食", "提高", "增加", "機率" },
         chance = { "觸發機率", "機率", "機會" }, food = "充分進食", cooldown = { "內置冷卻時間", "內置冷卻", "冷卻時間", "冷卻" },
+        cooldownLimit = { "每%s*$" }, cooldownLimitSuffix = { "最多觸發一次", "只能觸發一次" },
         conjunction = "^%s*和%s*$",
     },
 })[locale] or {
@@ -61,6 +64,7 @@ local effectFormats = ({
     points = { "points?%s+of", "points?" }, ranges = { "to", "–", "%-" },
     cues = { "use:", "equip:", "chance on hit:", "restores", "restoring", "well fed", "increases", "chance to" },
     chance = { "proc chance", "chance on hit", "chance", "probability" }, chanceFrom = "of", food = "well fed", cooldown = { "internal cooldown", "cooldown" },
+    cooldownLimit = { "cannot occur more than once every%s*$", "can only occur once every%s*$" },
     conjunction = "^%s+and%s+$",
 }
 
@@ -98,6 +102,16 @@ local function FindCooldownLabel(text, first, after)
         local position = left:match("()" .. label .. "%s*:?%s*$")
         if chinese and not position then position = left:match("()" .. label .. "%s*：%s*$") end
         if position then return position, position + #label - 1 end
+    end
+    for _, limit in ipairs(effectFormats.cooldownLimit) do
+        local position = left:find(limit)
+        if position then
+            if not effectFormats.cooldownLimitSuffix then return position, first - 1 end
+            for _, ending in ipairs(effectFormats.cooldownLimitSuffix) do
+                local start, finish = right:find("^%s*" .. ending)
+                if start then return after + start - 1, after + finish - 1 end
+            end
+        end
     end
 end
 
@@ -302,37 +316,38 @@ local function Highlight(text)
 end
 
 local procText = ({
-    deDE = { chance = "Procchance", cooldown = "Interne Abklingzeit", seconds = " Sek.", milliseconds = " ms",
-        orc = " (gegen Orcs ×2)", dwarf = " (gegen Zwerge ×3)" },
-    zhCN = { chance = "触发几率", cooldown = "内置冷却", seconds = "秒", milliseconds = "毫秒",
-        orc = "（对兽人 ×2）", dwarf = "（对矮人 ×3）" },
-    zhTW = { chance = "觸發機率", cooldown = "內置冷卻", seconds = "秒", milliseconds = "毫秒",
-        orc = "（對獸人 ×2）", dwarf = "（對矮人 ×3）" },
-})[locale] or { chance = "Proc chance", cooldown = "Internal cooldown", seconds = " sec", milliseconds = " ms",
-    orc = " (vs. Orcs ×2)", dwarf = " (vs. Dwarves ×3)" }
+    deDE = { chance = "Procchance", cooldown = "Interne Abklingzeit", seconds = " Sek.", milliseconds = " ms" },
+    zhCN = { chance = "触发几率", cooldown = "内置冷却", seconds = "秒", milliseconds = "毫秒" },
+    zhTW = { chance = "觸發機率", cooldown = "內置冷卻", seconds = "秒", milliseconds = "毫秒" },
+})[locale] or { chance = "Proc chance", cooldown = "Internal cooldown", seconds = " sec", milliseconds = " ms" }
 
-local procSource = "Wowhead (WoW Forever)"
+local procSources = {
+    client = "WoW Forever DB2",
+    wowhead = "Wowhead (WoW Forever)",
+    sim = "WoWSims Forever",
+    logs = "WoWSims Forever / Warcraft Logs",
+}
 local itemTooltips = {
     GameTooltip = true, ItemRefTooltip = true, ShoppingTooltip1 = true, ShoppingTooltip2 = true,
     ItemRefShoppingTooltip1 = true, ItemRefShoppingTooltip2 = true,
 }
 
-local function ColorLine(line)
+local function ColorLine(line, source)
     if not line then return end
     local text = line:GetText()
     if isSecret(text) or type(text) ~= "string" then return end
-    if text:find(procSource, 1, true) then return nil, nil, true end
+    if source and text:find("[" .. source .. "]", 1, true) then return nil, nil, true end
     if not text:find("%d") and not IsEffect(Lower(text)) then return end
     local colored, hasChance, hasCooldown = Highlight(text)
     if colored and colored ~= text then line:SetText(colored) end
     return hasChance, hasCooldown
 end
 
-local function AddProcDetails(tooltip, proc, hasChance, hasCooldown)
+local function AddProcDetails(tooltip, proc, source, hasChance, hasCooldown)
     local fields = {}
     if proc.chance and not hasChance then
-        fields[#fields + 1] = "|cffffafda" .. procText.chance .. " " .. proc.chance .. "%|r"
-            .. (procText[proc.condition] or "")
+        local approximation = proc.estimated and "≈" or ""
+        fields[#fields + 1] = "|cffffafda" .. procText.chance .. " " .. approximation .. proc.chance .. "%|r"
     end
     if proc.cooldownMs and not hasCooldown then
         local seconds = proc.cooldownMs % 1000 == 0
@@ -340,7 +355,7 @@ local function AddProcDetails(tooltip, proc, hasChance, hasCooldown)
         fields[#fields + 1] = "|cffffc895" .. procText.cooldown .. " " .. duration .. "|r"
     end
     if #fields == 0 then return end
-    tooltip:AddLine(table.concat(fields, "  ·  ") .. "  |cffb4becf[" .. procSource .. "]|r", 1, 1, 1, true)
+    tooltip:AddLine(table.concat(fields, "  ·  ") .. "  |cffb4becf[" .. source .. "]|r", 1, 1, 1, true)
     if tooltip:IsShown() then tooltip:Show() end
 end
 
@@ -348,18 +363,19 @@ local function ColorTooltip(tooltip, itemID)
     if not tooltip or tooltip:IsForbidden() or not tooltip.NumLines then return end
     local name = tooltip:GetName()
     local proc = itemTooltips[name] and addon.TooltipProcData[itemID]
+    local source = proc and procSources[proc.source or "client"]
     local hasChance, hasCooldown, hasSource
     for index = 2, tooltip:NumLines() do
         local left = tooltip.GetLeftLine and tooltip:GetLeftLine(index)
         local right = tooltip.GetRightLine and tooltip:GetRightLine(index)
-        local leftChance, leftCooldown, leftSource = ColorLine(left or (name and _G[name .. "TextLeft" .. index]))
-        local rightChance, rightCooldown, rightSource = ColorLine(right or (name and _G[name .. "TextRight" .. index]))
+        local leftChance, leftCooldown, leftSource = ColorLine(left or (name and _G[name .. "TextLeft" .. index]), source)
+        local rightChance, rightCooldown, rightSource = ColorLine(right or (name and _G[name .. "TextRight" .. index]), source)
         hasChance = hasChance or leftChance or rightChance
         hasCooldown = hasCooldown or leftCooldown or rightCooldown
         hasSource = hasSource or leftSource or rightSource
     end
     if proc and not hasSource then
-        AddProcDetails(tooltip, proc, hasChance, hasCooldown)
+        AddProcDetails(tooltip, proc, source, hasChance, hasCooldown)
     end
 end
 
