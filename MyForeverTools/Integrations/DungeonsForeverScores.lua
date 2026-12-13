@@ -11,6 +11,16 @@ local function IsUnmarkedScore(row)
     return scoreColor and (text:match("[+-]%d+%%$") or text:match("[+-]%d+%%|r$"))
 end
 
+local function MarkLegacyRows(rows, scoreCount, ...)
+    -- Newer handbooks return the score count separately and use it to skip retries.
+    if scoreCount == nil and type(rows) == "table" then
+        for _, row in ipairs(rows) do
+            if IsUnmarkedScore(row) then row[6] = true end
+        end
+    end
+    return rows, scoreCount, ...
+end
+
 local patched
 local function Install()
     local handbook = _G.DF_NS
@@ -20,13 +30,7 @@ local function Install()
 
     local getLines = lines.TipLines
     lines.TipLines = function(...)
-        local rows = getLines(...)
-        if type(rows) == "table" then
-            for _, row in ipairs(rows) do
-                if IsUnmarkedScore(row) then row[6] = true end
-            end
-        end
-        return rows
+        return MarkLegacyRows(getLines(...))
     end
     patched = lines
     return true
