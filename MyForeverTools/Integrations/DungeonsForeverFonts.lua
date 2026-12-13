@@ -79,29 +79,48 @@ local function AttachToWindow(frame)
 end
 
 local tooltipNames = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2",
-    "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2" }
+    "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2", "DFTipPreview", "DFGearSetTip", "DFBisDpsTip" }
 local attachedTooltips = {}
 local handbookBrand = "|tinterface\\addons\\dungeonsforever\\media\\brand\\"
 
+local function IsHandbookItemTooltip(tooltip)
+    if tooltip.__dfOwn or tooltip.__dfAugId then return true end
+    local name = tooltip:GetName()
+    return name == "DFTipPreview" or name == "DFGearSetTip" or name == "DFBisDpsTip"
+end
+
 local function AttachToTooltip(tooltip)
-    if attachedTooltips[tooltip] or tooltip:IsForbidden() then return end
-    attachedTooltips[tooltip] = true
+    if attachedTooltips[tooltip] then return attachedTooltips[tooltip] end
+    if tooltip:IsForbidden() then return end
     local originals = {}
     local name = tooltip:GetName()
+    local function GetLine(self, index, right)
+        if right then
+            return (self.GetRightLine and self:GetRightLine(index)) or (name and _G[name .. "TextRight" .. index])
+        end
+        return (self.GetLeftLine and self:GetLeftLine(index)) or (name and _G[name .. "TextLeft" .. index])
+    end
+    local function FixItemLines()
+        if tooltip:IsForbidden() or not PrepareFont() then return end
+        for index = 1, tooltip:NumLines() do
+            local left = GetLine(tooltip, index, false)
+            local right = GetLine(tooltip, index, true)
+            if left and not (left.IsForbidden and left:IsForbidden()) and NeedsFont(left:GetText()) then
+                FixFont(left, originals)
+            end
+            if right and not (right.IsForbidden and right:IsForbidden()) and NeedsFont(right:GetText()) then
+                FixFont(right, originals)
+            end
+        end
+    end
     local function FixAddedLine(self, left, right)
         if self:IsForbidden() or not IsReadableText(left) then return end
-        if left:sub(1, #handbookBrand):lower() ~= handbookBrand then return end
+        if left:sub(1, #handbookBrand):lower() ~= handbookBrand and not IsHandbookItemTooltip(self) then return end
         local fixLeft, fixRight = NeedsFont(left), NeedsFont(right)
         if not (fixLeft or fixRight) or not PrepareFont() then return end
         local index = self:NumLines()
-        if fixLeft then
-            local line = self.GetLeftLine and self:GetLeftLine(index)
-            FixFont(line or _G[name .. "TextLeft" .. index], originals)
-        end
-        if fixRight then
-            local line = self.GetRightLine and self:GetRightLine(index)
-            FixFont(line or _G[name .. "TextRight" .. index], originals)
-        end
+        if fixLeft then FixFont(GetLine(self, index, false), originals) end
+        if fixRight then FixFont(GetLine(self, index, true), originals) end
     end
     local function Restore()
         for line, original in pairs(originals) do
@@ -118,6 +137,8 @@ local function AttachToTooltip(tooltip)
     if tooltip.ClearLines then hooksecurefunc(tooltip, "ClearLines", Restore) end
     hooksecurefunc(tooltip, "AddLine", function(self, left) FixAddedLine(self, left) end)
     hooksecurefunc(tooltip, "AddDoubleLine", FixAddedLine)
+    attachedTooltips[tooltip] = FixItemLines
+    return FixItemLines
 end
 
 local window, refreshWindow
@@ -138,6 +159,14 @@ end
 
 addon.OnSettingsLoaded(function()
     if not addon.FeatureEnabled("handbookFont") then return end
+    local itemType = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item
+    if TooltipDataProcessor and itemType then
+        TooltipDataProcessor.AddTooltipPostCall(itemType, function(tooltip)
+            if tooltip:IsForbidden() or not IsHandbookItemTooltip(tooltip) then return end
+            local fix = AttachToTooltip(tooltip)
+            if fix then fix() end
+        end)
+    end
 
     local listener = CreateFrame("Frame")
     listener:RegisterEvent("ADDON_LOADED")
